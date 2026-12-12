@@ -1,27 +1,48 @@
 """Run a copied EXE outside the checkout with no Python on PATH."""
 
+import argparse
 import json
 import os
+import runpy
 import shutil
 import subprocess
 import tempfile
 import tomllib
 from pathlib import Path
+from zipfile import ZipFile
 
 repo = Path(__file__).resolve().parents[1]
 version = tomllib.loads((repo / "pyproject.toml").read_text("utf-8"))["project"]["version"]
+if not __debug__:
+    raise RuntimeError("Smoke tests require assertions")
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--from-zip", action="store_true", help="Check and test the local ZIP.")
+options = parser.parse_args()
 
 with tempfile.TemporaryDirectory(prefix="AgentPilot 한글 ") as directory:
     root = Path(directory)
     exe = root / "AgentPilot.exe"
-    shutil.copyfile(repo / "dist" / exe.name, exe)
+    built = repo / "dist" / exe.name
+    if options.from_zip:
+        portable = runpy.run_path(str(repo / "packaging" / "portable.py"))
+        portable["verify"](built.parent)
+        with ZipFile(built.parent / portable["ARCHIVE"]) as bundle:
+            payload = bundle.read(exe.name)
+        assert payload == built.read_bytes()
+        exe.write_bytes(payload)
+    else:
+        shutil.copyfile(built, exe)
     env = {key: os.environ[key] for key in ("SYSTEMROOT", "TEMP", "TMP")}
-    env.update(PATH="", LOCALAPPDATA=str(root), PYTHONUTF8="1")
+    env.update(PATH="", LOCALAPPDATA=str(root), PYTHONUTF8="1", TEMP=str(root), TMP=str(root))
 
     def run(*args):
-        return subprocess.check_output([str(exe), *args], cwd=root, env=env, timeout=60).decode(
-            "utf-8", errors="replace"
+        output = subprocess.check_output(
+            [str(exe), *args], cwd=root, env=env, timeout=60, stdin=subprocess.DEVNULL
         )
+        try:
+            return output.decode("utf-8")
+        except UnicodeDecodeError:
+            return output.decode("mbcs")  # Redirected Windows output may use ANSI.
 
     assert run("--version").strip() == f"AgentPilot {version}"
     assert "status" in run("--help")
@@ -93,4 +114,4 @@ with tempfile.TemporaryDirectory(prefix="AgentPilot 한글 ") as directory:
     assert "승인 대기" in run("dashboard")
     assert db.read_bytes() == before
     assert not list(target.iterdir())
-    print("Standalone CLI smoke passed")
+    print("Standalone CLI smoke passed", "(verified ZIP)" if options.from_zip else "(EXE)")

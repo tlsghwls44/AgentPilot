@@ -420,15 +420,20 @@ Push·PR·Merge마다 별도 소유자 승인이 필요하며 이 명령은 승�
 Windows x64에서 Python 3.13과 uv 0.11.6으로 검증합니다. uv가 PATH에 없으면 실행 파일의 전체 경로를 사용합니다.
 
 ```powershell
-uv sync --locked --python 3.13 --group bundle
+uv sync --offline --locked --python 3.13 --group bundle
 .venv/Scripts/agentpilot.exe demo
 .venv/Scripts/ruff.exe check .
 .venv/Scripts/ruff.exe format --check .
 .venv/Scripts/python.exe -m pytest -q
-.venv/Scripts/python.exe -m PyInstaller --noconfirm --clean --log-level WARN --onefile --name AgentPilot --specpath build src/agentpilot/__main__.py
-.venv/Scripts/python.exe packaging/smoke.py
+.venv/Scripts/python.exe -IB packaging/portable.py build
+.venv/Scripts/python.exe -IB packaging/portable.py verify
+.venv/Scripts/python.exe -IB packaging/smoke.py --from-zip
 ```
 
-빌드 결과물은 개발 검증용이며 서명되지 않았습니다. 단일 파일 실행 시 PyInstaller가 임시 디렉터리를 사용합니다.
+오프라인 빌드는 Python과 잠긴 패키지가 로컬에 준비되어 있어야 합니다.
+`build`는 검증 후 `dist/`의 AgentPilot.exe, 버전별 Windows x64 ZIP과 SHA256SUMS.txt를 교체합니다.
+`verify`는 파일 크기와 해시를 출력하고 ZIP 내용과 원본을 대조합니다.
+ZIP에는 EXE와 [빠른 시작 안내서](docs/QUICKSTART.ko.md), 두 파일의 해시만 포함됩니다.
+빌드는 서명되지 않았습니다. 실행 시 내장 Python과 임시 폴더를 사용합니다.
 
 [제품 범위](docs/PRD.md) · [기능 명세](docs/FDS.md) · [구조](docs/ARCHITECTURE.md) · [보안](docs/SECURITY.md) · [개발 계획](docs/ROADMAP.md) · [검증](docs/TEST_STRATEGY.md)

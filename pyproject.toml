@@ -1,6 +1,6 @@
 [project]
 name = "agentpilot"
-version = "0.1.0.dev16"
+version = "0.1.0.dev17"
 description = "Local, approval-driven development orchestrator"
 requires-python = ">=3.12"
 dependencies = ["typer>=0.16,<1", "rich>=14,<16"]
