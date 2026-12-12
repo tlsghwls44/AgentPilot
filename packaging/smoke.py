@@ -77,6 +77,13 @@ with tempfile.TemporaryDirectory(prefix="AgentPilot 한글 ") as directory:
     assert assessment["decision"] == "user_confirmation_required"
     assert assessment["read_only"] and not assessment["execution_authorized"]
     assert "missing_assignment" in assessment["reasons"]
+    fixture = ("sample/agentpilot", "feature/demo", "a" * 40, "--pr", "17")
+    failed = json.loads(run("github", "inspect", *fixture, "--source", "mock-failed"))
+    assert failed["simulated"] and failed["evidence"]["ci"] == "failed"
+    preview = json.loads(run("github", "plan", *key, *fixture, "--source", "mock"))
+    assert preview["evidence"]["ci"] == "passed" and preview["live_status"] == "unknown"
+    assert not preview["remote_actions_allowed"] and preview["decision"] == "blocked"
+    assert "local_commit_unverified" in preview["blockers"]
     assert db.read_bytes() == before
     assert not list(target.iterdir())
     print("Standalone CLI smoke passed")

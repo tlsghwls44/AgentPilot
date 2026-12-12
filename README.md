@@ -331,6 +331,36 @@ $req = & $ap task request $taskId commit $plan.artifact | ConvertFrom-Json
 추가 커밋을 차단합니다. 로컬 브랜치 이력과 `task audit`의 시도·완료 기록을 확인하세요.
 현재 자동 복구나 수동 차단 해제 명령은 없습니다. 자세한 한계는 [보안 문서](docs/SECURITY.md)에 있습니다.
 
+## GitHub 대상과 PR·CI 확인 연습 (P09)
+
+`github inspect`는 DB 없이 입력한 대상과 고정된 합성 응답을 비교합니다. URL 대신
+`owner/repo`, 기능 브랜치, 전체 소문자 SHA-1을 사용합니다. 기본 브랜치는 main입니다.
+실제 로그인, 네트워크 요청, Git 실행, 워크플로 실행은 없습니다.
+
+```powershell
+$ap = ".\dist\AgentPilot.exe"
+$sha = "a" * 40
+& $ap github inspect sample/agentpilot feature/demo $sha --base main --pr 17
+& $ap github inspect sample/agentpilot feature/demo $sha --pr 17 --source mock
+& $ap github inspect sample/agentpilot feature/demo $sha --pr 17 --source mock-failed
+```
+
+기본값은 `offline`입니다. `mock`은 위 예시에만 일치하는 비공개 저장소와 열린 PR, 두 Windows 검사
+통과를 가정합니다. `mock-failed`, `mock-pending`, `mock-missing`, `mock-stale`, `mock-public`,
+`mock-error`로 실패·진행·누락·오래된 응답·공개 저장소·조회 오류를 재현합니다. PR 없음은
+`--pr`을 생략하고 `--source mock-no-pr`로 확인합니다. `evidence`는 모의 판정이고 실제 원격
+상태인 `live_status`는 항상 unknown입니다. 실제 필수 검사 목록이나 브랜치 보호 정책은 조회하지 않습니다.
+
+```powershell
+& $ap github plan $projectId $taskId $ownerRepo $featureBranch $commitSha --base main --pr $prNumber
+```
+
+`github plan`은 현재 작업 버전의 P08 커밋 기록과 승인 지문을 확인합니다. 입력한 SHA와 기록이
+일치해도 현재 로컬 HEAD, 브랜치와 원격 저장소의 연결은 미확인입니다. `next_gate`는 작업 상태상
+다음 검토 단계입니다. 원격 정책·기록·PR·검사 관련 보류 사유는 `blockers`에서 확인합니다.
+Push·PR·Merge마다 별도 소유자 승인이 필요하며 이 명령은 승인을 요청하거나 소비하지 않습니다.
+모의 결과와 관계없이 모든 원격 작업은 차단됩니다.
+
 ## 개발 및 빌드
 
 Windows x64에서 Python 3.13과 uv 0.11.6으로 검증합니다. uv가 PATH에 없으면 실행 파일의 전체 경로를 사용합니다.
