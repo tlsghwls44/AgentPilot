@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from agentpilot.profiles import restricted
 from agentpilot.storage import local_path
 
 
@@ -144,6 +145,7 @@ def check_tree(folder, *, checkout=False):
 
 
 def executable(root):
+    require(not restricted(), "profile_offline")
     for entry in os.get_exec_path():
         folder = Path(entry)
         if not folder.is_absolute():
@@ -314,6 +316,7 @@ def sample(root, expected_scope, *, owned_lock=None, paths=None):
 
 
 def observe(project, worktree, expected_scope=None):
+    require(not restricted(), "profile_offline")
     try:
         require(project["git_marker"] and worktree.is_absolute(), "unverified_worktree")
         root = local_path(worktree)

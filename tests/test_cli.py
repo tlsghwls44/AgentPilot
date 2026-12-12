@@ -48,6 +48,9 @@ def test_local_defaults(tmp_path):
     result = runner.invoke(app, ["status", "--json"])
     assert result.exit_code == 0
     assert json.loads(result.stdout) == {
+        "profile": "personal",
+        "company_restrictions": False,
+        "paid_fallback": False,
         "data_root": str(tmp_path / "한글 경로" / "AgentPilot"),
         "external_transmission": False,
         "telemetry": False,

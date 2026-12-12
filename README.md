@@ -18,6 +18,38 @@
 `status`는 저장 예정 경로와 현재 비활성화된 기능을 보여 줍니다. 경로를 생성하지 않습니다.
 `demo`에 표시되는 세 Agent와 사용량은 합성 데이터입니다.
 
+## 개인·회사 프로필과 오프라인 사용 (P11)
+
+프로필을 지정하지 않으면 기존 개인 저장소를 사용합니다. **회사 작업은 명령마다 실행 파일 바로 뒤에
+`--profile company`를 지정하세요.** 선택은 다음 실행에 저장되지 않습니다. 작업을 시작하기 전에
+`status`에서 프로필과 저장 위치를 확인하세요.
+
+```powershell
+$ap = ".\dist\AgentPilot.exe"
+& $ap --profile company status --json
+& $ap --profile company project list --json
+& $ap --profile company dashboard
+& $ap --profile company local-model --mock
+```
+
+| 프로필 | 로컬 DB | 실행 범위 |
+| --- | --- | --- |
+| `personal` | `%LOCALAPPDATA%\AgentPilot\data\agentpilot.db` | 기존 로컬 기능. 명시적인 Herdr 조회와 승인된 Git 작업은 아래 절차 적용 |
+| `company` | `%LOCALAPPDATA%\AgentPilot\profiles\company\data\agentpilot.db` | 로컬 관리와 모의 조회. 실제 Herdr 및 Git 프로세스 호출 차단 |
+
+실행 환경에서 `AGENTPILOT_PROFILE`을 지정했다면 같은 값만 허용합니다. 오타, 경로, 중복 옵션,
+환경값과 충돌하는 선택은 거절합니다. 두 프로필의 프로젝트 ID·작업·승인·배정·체크포인트와 Pool은
+별개입니다. 프로필을 바꾸기 위해 DB 파일을 이동하거나 복사하지 마세요.
+
+회사 프로젝트는 기본 설정 또는 `workflow = "local"`, `git_policy = "read-only"`로 등록합니다.
+프로젝트 등록, 작업 계획과 구현 승인 기록, 인수인계, 상태판을 오프라인에서 사용할 수 있습니다.
+실제 Herdr 확인이 필요한 Pool 배정과 Git 기준 저장은 지원하지 않습니다. 실제 에이전트가 없는
+로컬 수동 기록은 역할을 특정 에이전트로 제한하지 않은 프로젝트에서 기존 P03 절차를 사용합니다.
+
+`local-model`은 기본적으로 미연결입니다. `--mock`은 메모리 내 모의 인터페이스만 확인하며
+모델 로드, 추론, 프롬프트 입력, 외부 전송, 유료 API 전환이 없습니다. 이 제한은 앱에 적용되며
+OS 방화벽이나 계정별 파일 접근 권한을 설정하지 않습니다. 자세한 경계는 [보안 문서](docs/SECURITY.md)를 참고하세요.
+
 ## 로컬 상태판 (P10)
 
 ```powershell
@@ -117,7 +149,7 @@ $project = & $ap project add "D:\개발\예제" --priority 80 --json | ConvertFr
 모든 프로젝트 명령은 `--json`을 지원합니다. 우선순위는 0~100이며 기본값은 50입니다.
 ID는 전체 UUID를 사용합니다. 비활성화하면 기본 목록에서만 숨겨지며 경로 중복 등록은 계속 차단됩니다.
 
-프로젝트 명령은 `%LOCALAPPDATA%\AgentPilot\data\agentpilot.db`에 등록 정보를 저장합니다.
+프로젝트 명령은 위에서 선택한 프로필의 AppData DB에 등록 정보를 저장합니다.
 프로젝트가 이동하거나 오프라인이어도 저장된 정보는 조회할 수 있습니다.
 로컬 고정 드라이브만 지원하며 심볼릭 링크, 정션 및 일부 클라우드 동기화 폴더는 거절될 수 있습니다.
 

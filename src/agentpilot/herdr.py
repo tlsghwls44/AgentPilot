@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from agentpilot.agents import AgentSnapshot, Availability, PaneSnapshot, WorkspaceSnapshot
+from agentpilot.profiles import restricted
 
 COMMANDS = {
     "version": ("--version",),
@@ -93,6 +94,8 @@ def pane(row: dict) -> PaneSnapshot:
 
 class HerdrAdapter:
     def __init__(self, timeout: float = 5):
+        if restricted():
+            raise HerdrError("profile_offline")
         if not 0 < timeout <= 60:
             raise HerdrError("invalid_timeout")
         self.timeout = timeout
@@ -102,6 +105,8 @@ class HerdrAdapter:
             raise HerdrError("launch_failed") from None
 
     def _read(self, operation: str) -> bytes:
+        if restricted():
+            raise HerdrError("profile_offline")
         try:
             result = subprocess.run(
                 [str(self.binary), *COMMANDS[operation]],

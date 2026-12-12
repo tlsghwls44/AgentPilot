@@ -5,6 +5,7 @@ import re
 from dataclasses import dataclass, replace
 from typing import Literal
 
+from agentpilot.profiles import restricted
 from agentpilot.storage import database_path, read_registry
 from agentpilot.workflow import Workflow, expect
 
@@ -209,7 +210,11 @@ def plan(project: str, task_id: str, target: Target, source: Source = "offline")
         expect(task["project_id"] == project, "Wrong project")
         settings = json.loads(w.active(project)["settings"])
         blockers = []
-        if settings.get("workflow") != "remote" or settings.get("git_policy") != "write":
+        if (
+            restricted()
+            or settings.get("workflow") != "remote"
+            or settings.get("git_policy") != "write"
+        ):
             blockers.append("remote_policy_disabled")
         matched = _recorded_commit(w, task, target.sha)
         if not matched:

@@ -7,9 +7,15 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 
 from agentpilot.paths import data_root
+from agentpilot.profiles import restricted
 
 SCHEMA_VERSION = 7
 APP_ID = 0x41504C54
+COMPANY_APP_ID = 0x4150434F
+
+
+def _application_id() -> int:
+    return COMPANY_APP_ID if restricted() else APP_ID
 
 
 def local_path(path: Path) -> Path:
@@ -31,10 +37,19 @@ def local_path(path: Path) -> Path:
     return path.resolve()
 
 
+def has_git_marker(directory: Path) -> bool:
+    # Inspect the directory entry only, never follow a .git link to another volume.
+    try:
+        (directory / ".git").lstat()
+    except FileNotFoundError:
+        return False
+    return True
+
+
 def database_path() -> Path:
     db = local_path(data_root() / "data" / "agentpilot.db")
     for parent in db.parents:
-        if (parent / ".git").exists():
+        if has_git_marker(parent):
             raise ValueError("Storage must be outside Git repositories")
     for suffix in ("", "-journal", "-wal", "-shm"):
         file = local_path(db.with_name(db.name + suffix))
@@ -64,10 +79,10 @@ def migrate(conn: sqlite3.Connection) -> None:
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             )
         """)
-        conn.execute(f"PRAGMA application_id = {APP_ID}")
+        conn.execute(f"PRAGMA application_id = {_application_id()}")
         conn.execute("PRAGMA user_version = 1")
         version = 1
-    elif owner != APP_ID:
+    elif owner != _application_id():
         raise ValueError("Unrecognized database")
     if version == 1:
         migrate_workflow(conn)
@@ -171,12 +186,14 @@ def migrate_workflow(conn: sqlite3.Connection) -> None:
 @contextmanager
 def read_registry(db: Path):
     """Read a consistent current schema without initializing or upgrading a registry."""
+    if db != database_path():
+        raise ValueError("Registry outside selected profile")
     with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)) as conn:
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA query_only=ON")
         conn.execute("BEGIN")
         if (
-            conn.execute("PRAGMA application_id").fetchone()[0] != APP_ID
+            conn.execute("PRAGMA application_id").fetchone()[0] != _application_id()
             or conn.execute("PRAGMA user_version").fetchone()[0] != SCHEMA_VERSION
         ):
             raise ValueError("Expected an existing AgentPilot registry at the current schema")
@@ -185,6 +202,8 @@ def read_registry(db: Path):
 
 @contextmanager
 def registry(db: Path):
+    if db != database_path():
+        raise ValueError("Registry outside selected profile")
     db.parent.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(db)) as conn, conn:
         conn.row_factory = sqlite3.Row

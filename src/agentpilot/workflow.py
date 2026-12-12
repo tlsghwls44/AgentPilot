@@ -7,6 +7,7 @@ import unicodedata
 from uuid import uuid4
 
 from agentpilot.pool import Role
+from agentpilot.profiles import restricted
 
 # Required prior state and resulting state when an approved action is recorded.
 GATES = {
@@ -156,6 +157,7 @@ class Workflow:
         project = self.active(task["project_id"])
         settings = json.loads(project["settings"])
         if action != "implementation":
+            expect(not restricted(), "Git actions disabled for this profile")
             expect(
                 settings.get("git_policy", "read-only") == "write",
                 "Explicit git_policy=write required",

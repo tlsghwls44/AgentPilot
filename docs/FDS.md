@@ -72,6 +72,14 @@ AgentSessionInfo의 kind가 id인 경우에만 value를 ID로 사용하며 path�
 | dashboard --project UUID | 해당 프로젝트의 작업과 배정만 반환한다. 다른 프로젝트나 알 수 없는 ID로 범위를 확대하지 않는다. |
 | dashboard --tui | 프로젝트·작업 이동과 수동 갱신만 제공한다. 조회 중 DB 생성·수정, 승인 소비, 외부 실행 및 네트워크 접근이 없다. |
 
+## P11 프로필 및 오프라인 계약
+
+| 명령 | 수용 조건 |
+| --- | --- |
+| --profile personal / company | 명령 단위로 저장소를 선택한다. 잘못된 값·중복·환경값 충돌은 DB 접근 전에 거절한다. 기존 개인 DB의 위치와 스키마 7을 유지한다. |
+| --profile company | 로컬 프로젝트·작업·승인·상태판·인계는 해당 DB에 한정한다. Git 쓰기 정책과 원격 워크플로, Herdr·Git 프로세스 실행은 허용하지 않는다. |
+| local-model / --mock | LocalModelAdapter의 기능 확인만 제공한다. 미연결과 모의를 구분하며 URL, 모델 입력, 자격정보를 받지 않는다. |
+
 ## 전체 기능과 수용 조건
 
 | 식별자 | 요구사항 | 수용 기준 |

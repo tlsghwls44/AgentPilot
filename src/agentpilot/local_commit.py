@@ -12,6 +12,7 @@ from pathlib import Path
 
 from agentpilot import git_snapshot as git
 from agentpilot.git_snapshot import require
+from agentpilot.profiles import restricted
 from agentpilot.storage import database_path, local_path, read_registry, registry
 from agentpilot.workflow import Workflow
 
@@ -273,6 +274,7 @@ def _inspect(spec, task, lock=None):
 
 
 def plan(spec: Scope):
+    require(not restricted(), "profile_offline")
     with read_registry(database_path()) as db:
         task = _task(Workflow(db), spec)
         require(
@@ -334,6 +336,7 @@ def _publish(spec, task, expected, lock, snapshot, admin, index):
 
 
 def commit(spec: Scope, approval: str, fingerprint: str):
+    require(not restricted(), "profile_offline")
     path = database_path()
     with registry(path) as db:
         w = Workflow(db)

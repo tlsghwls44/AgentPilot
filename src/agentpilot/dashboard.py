@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from agentpilot.pool import Provider, Role
+from agentpilot.profiles import current
 from agentpilot.storage import database_path, read_registry
 from agentpilot.workflow import GATES, Workflow, expect
 
@@ -198,6 +199,7 @@ def snapshot(project: str | None = None):
         raise LookupError
     return {
         "read_only": True,
+        "profile": current(),
         "source": "local",
         "read_at": datetime.now(UTC).isoformat(),
         "execution": "unknown",

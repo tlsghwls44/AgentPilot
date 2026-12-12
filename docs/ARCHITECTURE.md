@@ -29,7 +29,10 @@ Git 표식은 .git 파일 또는 디렉터리의 존재만 나타낸다. 실제 
 ## 후속 영속화 계획
 
 %LOCALAPPDATA% 아래 AgentPilot에 설정(TOML), 상태(SQLite), 프로젝트 UUID별 요약과 인계(Markdown)를 둔다.
-보안 Profile별 DB를 분리한다. 전역 Pool은 구독 단위의 가용성과 익명 점유 정보만 공유한다.
+P11은 개인·회사 프로필에 서로 다른 SQLite application_id와 경로를 사용한다. Pool은 같은
+프로필의 여러 프로젝트에서만 공유한다. 프로필 간 점유 정보나 사용량을 동기화하지 않는다.
+루트 CLI가 선택을 검증하고 명령 종료 시 해제한다. 저장소는 열기 직전에 프로필 경로를 재검사한다.
+로컬 모델 인터페이스는 메모리 내 모의 기능 확인만 구현한다.
 
 - projects → tasks → task_attempts 순으로 실행 이력을 연결한다.
 - decisions, approvals, audit_events는 대상 버전과 상태 전이를 기록한다.

@@ -10,6 +10,7 @@ from agentpilot import assignments, pool, quota
 from agentpilot.herdr import HerdrAdapter, HerdrError
 from agentpilot.mock import MockAdapter, QuotaScenario
 from agentpilot.pool import Provider, Role
+from agentpilot.profiles import restricted
 
 app = typer.Typer(no_args_is_help=True, help="Inspect and manually reserve registered agents.")
 Source = Literal["offline", "mock", "herdr"]
@@ -63,6 +64,8 @@ def observations(source: Source):
 
 
 def inventory(source: Source, role=None, project=None):
+    if source == "herdr" and restricted():
+        raise HerdrError("profile_offline")
     agents = pool.registrations(role, project)
     snapshots, error = observations(source)
     return {
@@ -91,6 +94,8 @@ def recommend(task: str, role: Role, source: Source = "offline"):
     """Preview eligible and excluded agents. No reservation, approval or execution."""
 
     def preview():
+        if source == "herdr" and restricted():
+            raise HerdrError("profile_offline")
         snapshots, error = observations(source)
         result = assignments.recommend(task, role, snapshots, failed=error is not None)
         return {"source": source, "error": error, **result}

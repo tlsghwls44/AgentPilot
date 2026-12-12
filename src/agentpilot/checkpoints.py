@@ -6,6 +6,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from agentpilot import git_snapshot
+from agentpilot.profiles import restricted
 from agentpilot.storage import database_path, read_registry, registry
 from agentpilot.workflow import expect
 
@@ -49,6 +50,7 @@ def save(
     project: str, task: str, completed: str, next_step: str, worktree: Path | None = None
 ) -> dict:
     completed, next_step = _note(completed), _note(next_step)
+    expect(worktree is None or not restricted(), "Git disabled for this profile")
     with registry(database_path()) as db:
         current = _current(db, project, task)
         expect(current["active"], "Inactive project")

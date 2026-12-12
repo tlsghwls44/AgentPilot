@@ -56,7 +56,7 @@ def _detail(task, narrow):
 def render(data, width, selection=None):
     narrow = width < 80
     text = Text()
-    text.append("AgentPilot · 로컬 조회", style="bold cyan")
+    text.append(f"AgentPilot · {data['profile']} · 로컬 조회", style="bold cyan")
     text.append(("\n" if width < 37 else "  ") + data["read_at"][11:19] + " UTC\n", style="dim")
     text.append("실행 · 구독 잔량 · 원격 상태 미확인", style="yellow")
     projects = data["projects"]

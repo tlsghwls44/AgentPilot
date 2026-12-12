@@ -7,12 +7,17 @@ import tomllib
 from pathlib import Path
 from uuid import uuid4
 
-from agentpilot.storage import database_path, local_path, registry
+from agentpilot.paths import app_root
+from agentpilot.profiles import restricted
+from agentpilot.storage import database_path, has_git_marker, local_path, registry
 from agentpilot.workflow import Workflow
 
 
 def read_settings(file: Path) -> dict:
-    with local_path(file).open("rb") as source:
+    path = local_path(file)
+    if path.is_relative_to(local_path(app_root())) or path.stat().st_nlink > 1:
+        raise ValueError("Unsafe project settings path")
+    with path.open("rb") as source:
         settings = tomllib.load(source)
     allowed = {"roles", "workflow", "approval_gates", "build", "test", "git_policy"}
     if settings.keys() - allowed:
@@ -48,18 +53,27 @@ def validate_name(name: str) -> str:
     return name.strip()
 
 
+def _profile_policy(settings: dict) -> None:
+    if restricted() and (
+        settings.get("workflow", "local") != "local"
+        or settings.get("git_policy", "read-only") != "read-only"
+    ):
+        raise ValueError("Company projects require local workflow and read-only Git policy")
+
+
 def register(path: Path, name: str | None, priority: int, settings: dict) -> dict:
+    _profile_policy(settings)
     root = local_path(path)
     if not root.is_dir():
         raise ValueError("Project must be an existing directory")
     db = database_path()
-    storage = db.parent.parent
+    storage = local_path(app_root())
     if root.is_relative_to(storage) or storage.is_relative_to(root):
         raise ValueError("Project and AgentPilot storage must not overlap")
     if ".git" in (part.lower() for part in root.parts):
         raise ValueError("Git metadata cannot be registered")
-    marker = (root / ".git").exists()
-    if not marker and any((p / ".git").exists() for p in root.parents):
+    marker = has_git_marker(root)
+    if not marker and any(has_git_marker(p) for p in root.parents):
         raise ValueError("Register the Git checkout root")
     label = validate_name(root.name if name is None else name)
     key = os.path.normcase(str(root))
@@ -84,6 +98,8 @@ def list_projects(include_inactive: bool) -> list[dict]:
 
 
 def project(project_id: str, *, name=None, priority=None, active=None, settings=None) -> dict:
+    if settings is not None:
+        _profile_policy(settings)
     with registry(database_path()) as conn:
         row = conn.execute("SELECT * FROM projects WHERE id=?", (project_id,)).fetchone()
         if row is None:
