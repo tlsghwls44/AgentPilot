@@ -256,6 +256,39 @@ $cp = & $ap checkpoint save $projectId $taskId --completed "구현" --next "검�
 - `observed_match`는 관찰한 Git 항목만 일치한다는 뜻입니다. 미커밋 변경이 남아 있어도 가능합니다.
   승인·배정·중단 여부는 `recovery inspect`로 별도 확인하세요. 비교는 재개 권한을 부여하지 않습니다.
 
+## 구독 소진 시 구현자 인계 계획 (P07)
+
+현재 구현 중인 작업과 최신 체크포인트를 지정합니다. 스키마 7에서 읽기 전용으로 동작합니다.
+
+```powershell
+$ap = ".\dist\AgentPilot.exe"
+& $ap pool handoff-plan $projectId $taskId $cp.id
+& $ap pool handoff-plan $projectId $taskId $cp.id --source mock
+& $ap pool handoff-plan $projectId $taskId $cp.id --source mock-failure
+```
+
+기본값은 오프라인입니다. Herdr 0.9.5는 구독 잔량을 확인할 수 없어 이 명령에 연결하지 않았습니다.
+실제 계정 조회, 세션 조작, 프롬프트 전송, 유료 API 전환, 관찰 결과 저장은 없습니다.
+
+| 관찰 근거 | 결과 |
+| --- | --- |
+| 미조회·미관측·모호한 식별자 | `unknown`으로 처리하고 후보를 보류합니다. |
+| 조회 실패 또는 시간 초과 | `observation_failed`와 `quota=unknown`을 반환합니다. |
+| 사용 가능 | 기존 구현자의 소진을 전제로 한 인계를 보류합니다. |
+| 명시적 소진 | `exhausted`를 표시하고 정책·배정·체크포인트 조건을 검사합니다. |
+
+`mock`은 Claude 별칭 `mock-a`와 AGY `mock-c`의 소진, Codex `mock-b`의 유휴·입력 준비·잔량
+확인을 가정하는 **합성 데이터**입니다. `mock-failure`는 조회 실패를 재현합니다. 두 경우 모두
+`simulated=true`입니다. 실제 구독 한도나 기존 작업자의 종료 여부를 확인해 주지 않습니다.
+
+후보는 구현 시작 승인과 배정이 유효한 경우에만 표시합니다. 같은 공급자에서 소진 신호가 하나라도
+있으면 해당 공급자 전체를 제외합니다. 다른 공급자도 잔량 미확인, 역할 제한, 중복 점유 또는 실행
+식별자 충돌이 있으면 제외합니다. `blockers`와 `excluded`에서 사유를 확인할 수 있습니다.
+
+`manual_review_only`는 검토용 후보 목록입니다. 기존 작업자 종료와 로컬 변경을 확인한 뒤 소유자의
+해제 확인, 작업 버전 갱신, 새 구현자를 지정한 새 승인, 정책·잔량·점유 재확인과 수동 배정이 필요합니다.
+이 명령은 위 절차를 실행하지 않으며 기존 승인을 이전하지 않습니다.
+
 ## 개발 및 빌드
 
 Windows x64에서 Python 3.13과 uv 0.11.6으로 검증합니다. uv가 PATH에 없으면 실행 파일의 전체 경로를 사용합니다.

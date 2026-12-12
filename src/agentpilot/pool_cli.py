@@ -6,9 +6,9 @@ from typing import Annotated, Literal
 
 import typer
 
-from agentpilot import assignments, pool
+from agentpilot import assignments, pool, quota
 from agentpilot.herdr import HerdrAdapter, HerdrError
-from agentpilot.mock import MockAdapter
+from agentpilot.mock import MockAdapter, QuotaScenario
 from agentpilot.pool import Provider, Role
 
 app = typer.Typer(no_args_is_help=True, help="Inspect and manually reserve registered agents.")
@@ -96,6 +96,24 @@ def recommend(task: str, role: Role, source: Source = "offline"):
         return {"source": source, "error": error, **result}
 
     output(preview)
+
+
+@app.command("handoff-plan")
+def handoff_plan(
+    project: str,
+    task: str,
+    checkpoint: str,
+    source: Literal["offline", "mock", "mock-failure"] = "offline",
+):
+    """Preview a coder change with offline or synthetic evidence. Never contacts providers."""
+    reader = None if source == "offline" else QuotaScenario(failed=source == "mock-failure")
+    output(
+        lambda: {
+            "source": source,
+            "simulated": reader is not None,
+            **quota.plan(project, task, checkpoint, reader),
+        }
+    )
 
 
 @app.command()

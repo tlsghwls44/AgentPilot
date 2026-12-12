@@ -60,7 +60,8 @@ def assignment_state():
         ]
 
 
-def test_inspect_cli(command, tmp_path):
+@pytest.fixture
+def prepared_task(command, tmp_path):
     folder = tmp_path / "isolated"
     folder.mkdir()
     project = projects.register(folder, None, 50, {})["id"]
@@ -74,7 +75,34 @@ def test_inspect_cli(command, tmp_path):
     with registry(database_path()) as db:
         Workflow(db).record(grant)
     key = project, task
-    checkpoints.save(*key, "done", "next")
+    cp = checkpoints.save(*key, "done", "next")
+    return key, cp["id"], held
+
+
+def test_quota_cli(command, prepared_task):
+    key, cp, held = prepared_task
+    pool.register("spare", pool.Provider.CODEX, [pool.Role.CODER], "mock-b")
+    args = "pool", "handoff-plan", *key, cp
+    before = database_path().read_bytes(), assignment_state()
+    offline = command(*args)
+    assert offline["quota"] == "unknown" and offline["observation"] == "not_checked"
+    assert not offline["candidates"]
+    failure = command(*args, "--source", "mock-failure")
+    assert failure["quota"] == "unknown" and failure["observation"] == "observation_failed"
+    assert not failure["candidates"]
+    result = command(*args, "--source", "mock")
+    assert result["assignment_id"] == held["id"]
+    assert result["quota"] == "exhausted" and result["simulated"]
+    assert result["decision"] == "manual_review_only"
+    assert [r["id"] for r in result["candidates"]] == ["spare"]
+    assert not result["transfer_authorized"] and not result["execution_authorized"]
+    command(*args, "--source", "herdr", denied=True)
+    assert before == (database_path().read_bytes(), assignment_state())
+
+
+def test_inspect_cli(command, prepared_task):
+    key, _, held = prepared_task
+    _, task = key
     before = database_path().read_bytes(), assignment_state()
     args = "recovery", "inspect", *key
     assert command(*args)["observation"] == "not_checked"

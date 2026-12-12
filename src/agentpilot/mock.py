@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from agentpilot.agents import (
     AgentSnapshot,
@@ -7,6 +7,23 @@ from agentpilot.agents import (
     Quota,
     WorkspaceSnapshot,
 )
+
+
+class QuotaScenario:
+    """Synthetic follow-up to the normal mock-a reservation."""
+
+    def __init__(self, *, failed=False):
+        self.failed = failed
+
+    def list_agents(self) -> tuple[AgentSnapshot, ...]:
+        if self.failed:
+            raise TimeoutError
+        a, b, c = MockAdapter().list_agents()
+        return (
+            replace(a, quota=Quota.EXHAUSTED),
+            replace(b, state=Availability.IDLE),
+            c,
+        )
 
 
 @dataclass(frozen=True)

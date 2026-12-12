@@ -37,7 +37,7 @@ Observation = RunObservation | tuple[AgentSnapshot, ...] | None
 Observer = Callable[[], Observation]
 
 
-def _inputs(db: sqlite3.Connection, project: str, task_id: str):
+def recovery_inputs(db: sqlite3.Connection, project: str, task_id: str):
     task = db.execute(
         """SELECT t.*, p.active FROM tasks t JOIN projects p ON p.id=t.project_id
            WHERE t.project_id=? AND t.id=?""",
@@ -63,7 +63,7 @@ def _inputs(db: sqlite3.Connection, project: str, task_id: str):
     return task, checkpoint, assignment, approval
 
 
-def _validate(db, task, checkpoint, assignment, approval) -> list[str]:
+def recovery_risks(db, task, checkpoint, assignment, approval) -> list[str]:
     risks = []
     if not task["active"]:
         risks.append("inactive_project")
@@ -154,7 +154,7 @@ def inspect_task(project: str, task_id: str, observer: Observer | None = None) -
     # Check scope before any optional observation. Do not hold a DB read lock
     # during an external query. Re-read the authoritative state afterwards.
     with read_registry(database_path()) as db:
-        _inputs(db, project, task_id)
+        recovery_inputs(db, project, task_id)
     started = monotonic()
     evidence = None
     status, reason = "not_checked", "offline"
@@ -173,8 +173,8 @@ def inspect_task(project: str, task_id: str, observer: Observer | None = None) -
             status, reason = "failed", "observation_failed"
     finished = monotonic()
     with read_registry(database_path()) as db:
-        task, cp, assignment, approval = _inputs(db, project, task_id)
-        risks = _validate(db, task, cp, assignment, approval)
+        task, cp, assignment, approval = recovery_inputs(db, project, task_id)
+        risks = recovery_risks(db, task, cp, assignment, approval)
         if isinstance(evidence, RunObservation):
             if not (
                 assignment and cp and approval and task["coder"]
