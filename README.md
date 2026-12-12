@@ -1,7 +1,7 @@
 # AgentPilot
 
 여러 프로젝트에서 개발 역할, 구독 가용성, 승인과 인계를 관리하는 Windows용 로컬 도구입니다.
-현재 P01은 설정 조회와 모의 Agent 목록을 제공합니다. 실제 AI나 GitHub에 연결하지 않습니다.
+P02는 로컬 프로젝트 관리와 모의 Agent 조회를 제공합니다. 실제 AI나 GitHub에 연결하지 않습니다.
 
 ## Windows에서 실행
 
@@ -17,6 +17,32 @@
 
 `status`는 저장 예정 경로와 현재 비활성화된 기능을 보여 줍니다. 경로를 생성하지 않습니다.
 `demo`에 표시되는 세 Agent와 사용량은 합성 데이터입니다.
+
+## 프로젝트 등록과 관리
+
+기존 로컬 폴더 또는 Git 체크아웃 루트를 지정합니다. 아래 경로는 실제 프로젝트 경로로 바꿉니다.
+
+```powershell
+$ap = ".\dist\AgentPilot.exe"
+$project = & $ap project add "D:\개발\예제" --priority 80 --json | ConvertFrom-Json
+& $ap project list
+& $ap project show $project.id
+& $ap project update $project.id --name "예제" --priority 90 --settings .\examples\project.toml
+& $ap project deactivate $project.id
+& $ap project list --all
+& $ap project activate $project.id
+```
+
+모든 프로젝트 명령은 `--json`을 지원합니다. 우선순위는 0~100이며 기본값은 50입니다.
+ID는 전체 UUID를 사용합니다. 비활성화하면 기본 목록에서만 숨겨지며 경로 중복 등록은 계속 차단됩니다.
+
+프로젝트 명령은 `%LOCALAPPDATA%\AgentPilot\data\agentpilot.db`에 등록 정보를 저장합니다.
+프로젝트가 이동하거나 오프라인이어도 저장된 정보는 조회할 수 있습니다.
+로컬 고정 드라이브만 지원하며 심볼릭 링크, 정션 및 일부 클라우드 동기화 폴더는 거절될 수 있습니다.
+
+`--settings`는 [TOML 예시](examples/project.toml) 형식의 정책 전체를 가져와 교체합니다.
+지정하지 않으면 기존 설정을 유지합니다. 자격 증명은 넣지 마세요. 설정은 로컬 DB에 평문으로 저장됩니다.
+P02는 정책을 저장하고 표시하는 단계입니다. 명령 실행, 역할 배정과 승인 통제는 후속 단계입니다.
 
 ## 개발 및 빌드
 

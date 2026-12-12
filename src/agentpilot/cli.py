@@ -9,8 +9,10 @@ from agentpilot import __version__
 from agentpilot.agents import AgentReader
 from agentpilot.mock import MockAdapter
 from agentpilot.paths import data_root
+from agentpilot.project_cli import app as project_app
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
+app.add_typer(project_app, name="project")
 
 
 @app.callback(invoke_without_command=True)
@@ -18,7 +20,7 @@ def root(
     ctx: typer.Context,
     show_version: Annotated[bool, typer.Option("--version", "-V")] = False,
 ) -> None:
-    """Inspect the local AgentPilot environment and synthetic agent data."""
+    """Manage local projects and inspect synthetic agent data."""
     if show_version:
         typer.echo(f"AgentPilot {__version__}")
         raise typer.Exit()

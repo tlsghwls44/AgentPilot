@@ -1,0 +1,81 @@
+"""Local registry. Every CLI operation owns one short transaction."""
+
+import os
+import sqlite3
+import stat
+from contextlib import closing, contextmanager
+from pathlib import Path
+
+from agentpilot.paths import data_root
+
+SCHEMA_VERSION = 1
+APP_ID = 0x41504C54
+
+
+def local_path(path: Path) -> Path:
+    path = path.absolute()
+    if os.name == "nt":
+        from ctypes import windll
+
+        if path.drive.startswith("\\\\") or windll.kernel32.GetDriveTypeW(path.anchor) != 3:
+            raise ValueError("Use a local fixed drive")
+    for part in [*reversed(path.parents), path]:
+        try:
+            info = part.lstat()
+        except FileNotFoundError:
+            continue
+        if getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            raise ValueError("Reparse points are not allowed")
+        if stat.S_ISLNK(info.st_mode):
+            raise ValueError("Symbolic links are not allowed")
+    return path.resolve()
+
+
+def database_path() -> Path:
+    db = local_path(data_root() / "data" / "agentpilot.db")
+    for parent in db.parents:
+        if (parent / ".git").exists():
+            raise ValueError("Storage must be outside Git repositories")
+    for suffix in ("", "-journal", "-wal", "-shm"):
+        file = local_path(db.with_name(db.name + suffix))
+        if file.exists() and (not file.is_file() or file.stat().st_nlink > 1):
+            raise ValueError("Unsafe database file")
+    return db
+
+
+def migrate(conn: sqlite3.Connection) -> None:
+    version = conn.execute("PRAGMA user_version").fetchone()[0]
+    owner = conn.execute("PRAGMA application_id").fetchone()[0]
+    if version > SCHEMA_VERSION:
+        raise ValueError("Database requires a newer AgentPilot")
+    if version == 0:
+        if owner or conn.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone():
+            raise ValueError("Unrecognized database")
+        conn.execute("""
+            CREATE TABLE projects (
+                id TEXT PRIMARY KEY NOT NULL,
+                path TEXT NOT NULL,
+                path_key TEXT UNIQUE NOT NULL,
+                name TEXT NOT NULL,
+                priority INTEGER NOT NULL CHECK(priority BETWEEN 0 AND 100),
+                git_marker INTEGER NOT NULL CHECK(git_marker IN (0,1)),
+                active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),
+                settings TEXT NOT NULL DEFAULT '{}',
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        conn.execute(f"PRAGMA application_id = {APP_ID}")
+        conn.execute("PRAGMA user_version = 1")
+    elif owner != APP_ID:
+        raise ValueError("Unrecognized database")
+
+
+@contextmanager
+def registry(db: Path):
+    db.parent.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(db)) as conn, conn:
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON")
+        conn.execute("BEGIN IMMEDIATE")
+        migrate(conn)
+        yield conn

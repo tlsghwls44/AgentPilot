@@ -9,7 +9,17 @@
 | LOCALAPPDATA 누락, 상대 경로, UNC 경로 | 오류 출력과 종료 코드 2, 현재 폴더 대체 금지 | test_invalid_storage |
 | demo | 합성 데이터 표시, 상태와 사용량을 별도로 표현 | test_pool, test_offline |
 
-## 후속 기능과 수용 조건
+## P02 구현 계약
+
+| 입력 | 결과 | 검증 |
+| --- | --- | --- |
+| project add PATH | 등록 시점의 .git 표식, 절대 경로와 UUID 저장. Git 명령 실행 없음 | test_preserve_project |
+| project list / show ID | 우선순위 내림차순 목록과 저장 시점의 상세 정보 | test_git_boundary |
+| project update ID | 표시명, 우선순위, 선택적 TOML 전체 교체. 오류 시 이전 값 유지 | test_settings_and_order |
+| project deactivate / activate ID | 데이터 보존, 기본 목록 포함 여부만 변경 | test_preserve_project |
+| 스키마 초기화 | 실패 시 롤백, 미래 버전과 다른 DB 거절 | test_schema_and_rollback, test_foreign_database |
+
+## 전체 기능과 수용 조건
 
 | 식별자 | 요구사항 | 수용 기준 |
 | --- | --- | --- |

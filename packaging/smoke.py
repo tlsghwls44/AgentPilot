@@ -28,4 +28,11 @@ with tempfile.TemporaryDirectory(prefix="AgentPilot 한글 ") as directory:
     assert "exhausted" in run("demo")
     assert json.loads(run("status", "--json"))["data_root"] == str(root / "AgentPilot")
     assert list(root.iterdir()) == [exe]
+    target = root / "샘플 프로젝트"
+    target.mkdir()
+    item = json.loads(run("project", "add", str(target), "--json"))
+    assert item["name"] == target.name
+    assert json.loads(run("project", "list", "--json")) == [item]
+    assert json.loads(run("project", "show", item["id"], "--json")) == item
+    assert not list(target.iterdir())
     print("Standalone CLI smoke passed")

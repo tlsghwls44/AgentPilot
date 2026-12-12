@@ -4,7 +4,16 @@ Windows 로컬 단일 애플리케이션으로 시작한다. CLI와 향후 TUI�
 P01의 agents 모듈은 불변 상태와 AgentReader 계약을 정의한다. mock이 이를 구현하며 CLI가 조립한다.
 실행 제어는 별도의 인터페이스로 추가하여 조회 권한과 분리한다.
 
-## 영속화 계획
+## P02 영속화
+
+project_cli는 입력과 오류 출력을 처리하고 projects가 등록 규칙과 설정 검증을 수행한다.
+storage는 경로 검증, DB 식별과 버전 검사, 트랜잭션을 담당한다. 첫 프로젝트 명령에서
+application_id가 APLT인 SQLite DB를 만들고 user_version을 1로 설정한다.
+projects 테이블에서 경로 키의 UNIQUE 제약과 BEGIN IMMEDIATE로 동시 등록을 직렬화한다.
+TOML의 검증된 값은 JSON으로 같은 행에 저장한다. 관리 대상의 파일이나 Git 설정은 복사하지 않는다.
+Git 표식은 .git 파일 또는 디렉터리의 존재만 나타낸다. 실제 저장소 유효성과 Remote는 조사하지 않는다.
+
+## 후속 영속화 계획
 
 %LOCALAPPDATA% 아래 AgentPilot에 설정(TOML), 상태(SQLite), 프로젝트 UUID별 요약과 인계(Markdown)를 둔다.
 보안 Profile별 DB를 분리한다. 전역 Pool은 구독 단위의 가용성과 익명 점유 정보만 공유한다.

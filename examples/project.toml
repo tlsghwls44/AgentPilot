@@ -1,0 +1,9 @@
+workflow = "local"
+approval_gates = ["implementation", "commit", "push", "merge"]
+git_policy = "read-only"
+build = ["python", "-m", "build"]
+test = ["python", "-m", "pytest"]
+
+[roles]
+coder = "mock-a"
+reviewer = "mock-b"
