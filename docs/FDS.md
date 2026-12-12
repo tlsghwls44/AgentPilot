@@ -35,7 +35,7 @@
 Git 단계는 기본 차단한다. git_policy가 write인 경우 verified → commit → committed를 기록할 수 있다.
 workflow가 remote인 경우에만 committed → push → pushed → pr → pr_open → merge → completed를 추가 허용한다.
 각 화살표의 동작마다 별도 요청, 승인, 기록이 필요하다. 대상에는 사용자가 확인한 기준 Commit,
-변경 해시, 대상 브랜치 등 동작을 구분할 정보를 입력한다. 실제 Git 연동은 P08~P09에서 검증한다.
+변경 해시, 대상 브랜치 등 동작을 구분할 정보를 입력한다. 실제 로컬 커밋은 P08 절차를 따른다.
 기본 workflow는 local이다. 사용자 설정으로 필수 승인 단계를 생략할 수 없다.
 
 ## P04 Herdr 조회 계약
@@ -48,6 +48,14 @@ agent_status의 idle, working, blocked, done, unknown을 보존하고 미지원 
 AgentSessionInfo의 kind가 id인 경우에만 value를 ID로 사용하며 path를 열지 않는다.
 세션 미보고는 ID 없음으로 표시한다. Agent 별칭이 없으면 표시용으로 pane_id를 사용한다.
 실제 제어와 Socket 연결, 원격 머신 선택, 서버 버전 조회는 포함하지 않는다.
+
+## P08 로컬 커밋 계약
+
+| 명령 | 수용 조건 |
+| --- | --- |
+| git plan | 명시한 저장소와 등록된 기능 Worktree, 쓰기 정책, 전체 staged 경로와 동시 작업을 확인하고 검토할 산출물 해시를 반환한다. |
+| task submit / review / request / approve | 동일 계획을 제출·독립 검토하고 해당 계획에 대한 별도 commit 승인과 지문을 확인한다. |
+| git commit | 현재 상태 재검증, 기능 브랜치 조건부 갱신, 승인 1회 소비와 결과 기록을 수행한다. 중단 후 결과가 불명확하면 추가 실행을 차단한다. |
 
 ## 전체 기능과 수용 조건
 

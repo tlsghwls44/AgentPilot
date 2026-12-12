@@ -8,6 +8,7 @@ from rich.table import Table
 from agentpilot import __version__
 from agentpilot.agents import AgentReader
 from agentpilot.checkpoint_cli import app as checkpoint_app
+from agentpilot.git_cli import app as git_app
 from agentpilot.handoff_cli import app as handoff_app
 from agentpilot.herdr_cli import app as herdr_app
 from agentpilot.mock import MockAdapter
@@ -25,6 +26,7 @@ app.add_typer(pool_app, name="pool")
 app.add_typer(checkpoint_app, name="checkpoint")
 app.add_typer(handoff_app, name="handoff")
 app.add_typer(recovery_app, name="recovery")
+app.add_typer(git_app, name="git")
 
 
 @app.callback(invoke_without_command=True)

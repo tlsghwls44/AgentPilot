@@ -62,7 +62,7 @@ def identity(path):
     return str(path), info.st_dev, info.st_ino, getattr(info, "st_birthtime_ns", None)
 
 
-def layout(root):
+def layout(root, *, owned_lock=None):
     marker = local_path(root / ".git")
     admin = common = marker
     if marker.is_file():
@@ -87,7 +87,10 @@ def layout(root):
         "sequencer",
         "BISECT_START",
     ):
-        require(not (admin / name).exists(), "git_busy")
+        if name == "index.lock" and owned_lock is not None:
+            require(identity(local_path(admin / name)) == owned_lock, "git_busy")
+        else:
+            require(not (admin / name).exists(), "git_busy")
     require(not local_path(common / "objects/info/alternates").exists())
     require(not local_path(common / "objects/info/http-alternates").exists())
     require(not local_path(common / "reftable").exists())
@@ -271,8 +274,8 @@ def index_stamp(admin):
     return index.st_ino, index.st_size, index.st_mtime_ns
 
 
-def sample(root, expected_scope):
-    admin, common, scope = layout(root)
+def sample(root, expected_scope, *, owned_lock=None, paths=None):
+    admin, common, scope = layout(root, owned_lock=owned_lock)
     require(expected_scope is None or scope == expected_scope, "worktree_identity_changed")
     stamp = index_stamp(admin)
     branch, head = head_at(admin, common)
@@ -289,12 +292,16 @@ def sample(root, expected_scope):
     untracked = {name.decode(): blob(root, name.decode()) for name in others}
     require(None not in untracked.values(), "observation_race")
     require((branch, head) == head_at(admin, common), "observation_race")
-    require(layout(root)[2] == scope, "observation_race")
+    require(layout(root, owned_lock=owned_lock)[2] == scope, "observation_race")
     require(index_stamp(admin) == stamp, "observation_race")
+    if paths is not None:
+        require(set(staged) == set(paths) and len(paths) == len(staged), "scope_mismatch")
+        require(not unstaged and not untracked, "unreviewed_changes")
     return {
         "scope": scope,
         "branch": branch,
         "head": head,
+        **({"tree_digest": digest(cached)} if paths is not None else {}),
         **{
             key: [len(items), digest(items)]
             for key, items in (

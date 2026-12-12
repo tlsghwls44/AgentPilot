@@ -184,6 +184,11 @@ class Workflow:
         target = required(target)
         if action == "implementation":
             target = identity(target)
+        elif action == "commit" and (
+            target.startswith("local-git-v1:")
+            or (task["artifact"] or "").startswith("local-git-v1:")
+        ):
+            expect(target == task["artifact"], "Commit target must match the reviewed plan")
         snapshot, digest = self.snapshot(task, action, target)
         approval = str(uuid4())
         self.db.execute(
@@ -257,11 +262,20 @@ class Workflow:
         ).fetchone()
         expect(not contributor, "A contributor cannot independently review this task")
 
-    def record(self, key):
+    def record(self, key, *, local_commit=None):
         approval = self.approval(key)
         task = self.check(approval, "approved", "ready")
         action = approval["action"]
         target = approval["target"]
+        if action == "commit" and target.startswith("local-git-v1:"):
+            expect(local_commit is not None, "Use git commit for an approved local plan")
+            self.event(
+                task["project_id"],
+                "git_committed",
+                task=task["id"],
+                approval=key,
+                commit=local_commit,
+            )
         if action == "implementation":
             self.check_role(task, Role.CODER, target)
             self.db.execute(

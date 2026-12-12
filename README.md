@@ -164,7 +164,8 @@ Pool을 쓰지 않고 역할 제한도 없는 기존 작업은 P03 방식으로 
 범위를 수정할 때는 `task revise TASK_ID "새 범위"`로 다시 승인을 요청할 준비를 합니다.
 정책 변경이나 비활성화는 미완료 작업을 초안으로 되돌리므로 먼저 실제 진행 상태를 확인하세요.
 
-이 도구는 단일 사용자용 기록 기능입니다. 입력한 사용자 신원, 산출물, Git 상태를 직접 확인하지 않습니다.
+task 명령은 단일 사용자의 수동 기록입니다. 입력한 신원을 인증하지 않습니다.
+실제 로컬 커밋은 아래 P08 절차에서만 실행합니다.
 아래 [보안 문서](docs/SECURITY.md)와 [전이 규칙](docs/FDS.md)을 참고하세요.
 
 ## 체크포인트 저장과 새 세션에서 조회
@@ -288,6 +289,47 @@ $ap = ".\dist\AgentPilot.exe"
 `manual_review_only`는 검토용 후보 목록입니다. 기존 작업자 종료와 로컬 변경을 확인한 뒤 소유자의
 해제 확인, 작업 버전 갱신, 새 구현자를 지정한 새 승인, 정책·잔량·점유 재확인과 수동 배정이 필요합니다.
 이 명령은 위 절차를 실행하지 않으며 기존 승인을 이전하지 않습니다.
+
+## 기능 Worktree에서 승인된 로컬 커밋 만들기 (P08)
+
+이미 만든 로컬 linked worktree를 별도 프로젝트로 등록하고 `git_policy = "write"`를 명시해야 합니다.
+기본 checkout은 저장소 확인에만 사용합니다. 대상은 `feature/` 뒤에 영문 소문자·숫자·밑줄·하이픈을 쓰는
+기능 브랜치입니다. SHA-1 기반 저장소와 기존 로컬 작성자 설정이 필요합니다. 서명·훅·설정 포함 등
+지원하지 않는 정책이 있으면 명령을 중지합니다. 조직 설정을 해제하지 마세요.
+
+1. 작업이 implementing일 때 사용자가 직접 스테이징하고 diff를 확인합니다. 스테이징하지 않은 변경이나
+   무시되지 않은 미추적 파일이 남으면 차단됩니다. 변경한 모든 상대 경로를 `--file`로 각각 지정합니다.
+2. 다음 예시에서 각 명령의 성공을 확인한 뒤 다음 단계로 진행합니다. 검토자는 실제 diff와 계획을
+   독립 검증해야 합니다. 구현자가 검토 통과를 대신 기록하지 않습니다.
+
+```powershell
+$ap = ".\dist\AgentPilot.exe"
+$scope = @($projectId, $taskId, $repoRoot, $worktreeRoot, "feature/search", "검색 기능 수정")
+$plan = & $ap git plan @scope --file src/search.py --file tests/test_search.py | ConvertFrom-Json
+& $ap task submit $taskId $plan.artifact
+```
+
+제출 후 실제 구현자 작업이 중지된 것을 확인하고 기존 Coder 배정을 수동 해제합니다. 등록된 검토자는
+기존 Pool 절차로 배정합니다. 검토 통과가 기록된 verified 상태에서만 승인 요청을 만듭니다.
+
+```powershell
+$req = & $ap task request $taskId commit $plan.artifact | ConvertFrom-Json
+```
+
+소유자가 로컬 diff, 경로, 브랜치, 메시지, 승인 대상과 전체 지문을 대조하고 승인하는 경우에만 실행합니다.
+
+```powershell
+& $ap task approve $req.id $req.fingerprint "검토한 기능 범위 커밋 승인"
+& $ap git commit @scope $req.id $req.fingerprint --file src/search.py --file tests/test_search.py
+```
+
+계획은 작업 버전, 저장소·Worktree 식별 정보, HEAD, 인덱스 바이트, 파일 범위, 메시지와 로컬 설정을
+묶습니다. 변경되면 새 검토와 승인이 필요합니다. `task record`로 계획의 실행을 대체할 수 없습니다.
+성공하면 기능 브랜치만 갱신하고 승인 소비와 결과 SHA를 기록합니다. 자동 스테이징·원격 작업은 없습니다.
+
+`unresolved_commit_attempt` 오류는 Git과 DB의 결과를 대조해야 한다는 뜻입니다. 해당 프로젝트의
+추가 커밋을 차단합니다. 로컬 브랜치 이력과 `task audit`의 시도·완료 기록을 확인하세요.
+현재 자동 복구나 수동 차단 해제 명령은 없습니다. 자세한 한계는 [보안 문서](docs/SECURITY.md)에 있습니다.
 
 ## 개발 및 빌드
 
