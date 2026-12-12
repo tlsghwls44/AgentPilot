@@ -48,5 +48,35 @@ with tempfile.TemporaryDirectory(prefix="AgentPilot 한글 ") as directory:
     assert [a["id"] for a in result["recommended"]] == ["sample"]
     assert json.loads(run("task", "approvals", item["id"])) == [request]
     assert json.loads(run("pool", "assignments")) == []
+    key = (item["id"], task["id"])
+    saved = json.loads(run("checkpoint", "save", *key, "--completed", "설계", "--next", "검토"))
+    db = root / "AgentPilot" / "data" / "agentpilot.db"
+    before = db.read_bytes()
+    restored = json.loads(run("checkpoint", "restore", *key))
+    assert restored["saved"]["id"] == saved["id"]
+    assert restored["saved"]["notes"]["next_step"] == "검토"
+    assert restored["current"]["approval"]["status"] == "pending"
+    assert db.read_bytes() == before
+    handoff = json.loads(
+        run(
+            "handoff",
+            "create",
+            *key,
+            saved["id"],
+            "reviewer",
+            "--review-request",
+            "경계 조건 확인",
+        )
+    )
+    before = db.read_bytes()
+    view = json.loads(run("handoff", "show", *key, handoff["id"]))
+    assert view["user_notes"]["role_focus"]["review_request"] == "경계 조건 확인"
+    assert view["current"]["pending_request"]["id"] == request["id"]
+    assert view["checkpoint"]["historical_implementation_approval"] is None
+    assessment = json.loads(run("recovery", "inspect", *key, "--source", "mock"))
+    assert assessment["decision"] == "user_confirmation_required"
+    assert assessment["read_only"] and not assessment["execution_authorized"]
+    assert "missing_assignment" in assessment["reasons"]
+    assert db.read_bytes() == before
     assert not list(target.iterdir())
     print("Standalone CLI smoke passed")

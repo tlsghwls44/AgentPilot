@@ -223,10 +223,14 @@ def test_unknown_or_unavailable_never_reserved(project_id, reader, monkeypatch):
 def test_schema_upgrade_and_rollback(project_id, reader):
     key = draft(project_id)
     with registry(database_path()) as db:
+        db.execute("DROP TABLE git_baselines")
+        db.execute("DROP TABLE handoffs")
+        db.execute("DROP TABLE checkpoints")
+        db.execute("DROP INDEX task_project_key")
         db.execute("DROP TABLE role_assignments")
         db.execute("PRAGMA user_version=3")
     with registry(database_path()) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 4
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 7
         db.execute("""CREATE TRIGGER reject_audit BEFORE INSERT ON audit_events
                       BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END""")
     with pytest.raises(sqlite3.IntegrityError):

@@ -133,7 +133,7 @@ def test_schema_and_rollback():
         conn.execute("CREATE TABLE incomplete(test TEXT)")
         raise RuntimeError
     with registry(db) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 4
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 7
         assert not conn.execute(
             "SELECT 1 FROM sqlite_master WHERE name='incomplete'"
         ).fetchone()

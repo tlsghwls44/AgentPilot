@@ -149,6 +149,10 @@ def test_upgrade_preserves_projects(tmp_path):
     folder.mkdir()
     key = register(folder, None, 50, {})["id"]
     with closing(sqlite3.connect(database_path())) as db, db:
+        db.execute("DROP TABLE git_baselines")
+        db.execute("DROP TABLE handoffs")
+        db.execute("DROP TABLE checkpoints")
+        db.execute("DROP INDEX task_project_key")
         db.execute("DROP TABLE role_assignments")
         db.execute("DROP TABLE agents")
         db.execute("DROP TABLE providers")

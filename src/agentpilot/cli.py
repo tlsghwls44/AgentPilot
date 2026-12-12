@@ -7,11 +7,14 @@ from rich.table import Table
 
 from agentpilot import __version__
 from agentpilot.agents import AgentReader
+from agentpilot.checkpoint_cli import app as checkpoint_app
+from agentpilot.handoff_cli import app as handoff_app
 from agentpilot.herdr_cli import app as herdr_app
 from agentpilot.mock import MockAdapter
 from agentpilot.paths import data_root
 from agentpilot.pool_cli import app as pool_app
 from agentpilot.project_cli import app as project_app
+from agentpilot.recovery_cli import app as recovery_app
 from agentpilot.workflow_cli import app as workflow_app
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
@@ -19,6 +22,9 @@ app.add_typer(project_app, name="project")
 app.add_typer(workflow_app, name="task")
 app.add_typer(herdr_app, name="herdr")
 app.add_typer(pool_app, name="pool")
+app.add_typer(checkpoint_app, name="checkpoint")
+app.add_typer(handoff_app, name="handoff")
+app.add_typer(recovery_app, name="recovery")
 
 
 @app.callback(invoke_without_command=True)

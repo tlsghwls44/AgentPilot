@@ -8,7 +8,7 @@ from pathlib import Path
 
 from agentpilot.paths import data_root
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 7
 APP_ID = 0x41504C54
 
 
@@ -95,6 +95,46 @@ def migrate(conn: sqlite3.Connection) -> None:
         conn.execute("""CREATE UNIQUE INDEX active_task_role ON role_assignments(task_id,role)
                         WHERE released_at IS NULL""")
         conn.execute("PRAGMA user_version = 4")
+        version = 4
+    if version == 4:
+        conn.execute("CREATE UNIQUE INDEX task_project_key ON tasks(project_id, id)")
+        conn.execute("""CREATE TABLE checkpoints (
+            seq INTEGER PRIMARY KEY,
+            id TEXT NOT NULL UNIQUE,
+            project_id TEXT NOT NULL,
+            task_id TEXT NOT NULL,
+            revision INTEGER NOT NULL,
+            goal TEXT NOT NULL,
+            scope TEXT NOT NULL,
+            state TEXT NOT NULL,
+            approval_id TEXT REFERENCES approvals(id),
+            approval_action TEXT,
+            approval_status TEXT NOT NULL,
+            completed TEXT NOT NULL,
+            next_step TEXT NOT NULL,
+            saved_utc TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY(project_id,task_id) REFERENCES tasks(project_id,id))""")
+        conn.execute("CREATE INDEX checkpoint_history ON checkpoints(project_id,task_id,seq)")
+        conn.execute("PRAGMA user_version = 5")
+        version = 5
+    if version == 5:
+        conn.execute("""CREATE TABLE handoffs (
+            seq INTEGER PRIMARY KEY,
+            id TEXT UNIQUE NOT NULL,
+            checkpoint_id TEXT NOT NULL REFERENCES checkpoints(id),
+            role TEXT NOT NULL CHECK(role IN ('pm','coder','reviewer')),
+            notes TEXT NOT NULL,
+            created_revision INTEGER NOT NULL,
+            created_approval TEXT NOT NULL,
+            created_utc TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
+        conn.execute("CREATE INDEX handoff_source ON handoffs(checkpoint_id,seq)")
+        conn.execute("PRAGMA user_version = 6")
+        version = 6
+    if version == 6:
+        conn.execute("""CREATE TABLE git_baselines (
+            checkpoint_id TEXT PRIMARY KEY NOT NULL REFERENCES checkpoints(id),
+            snapshot TEXT NOT NULL)""")
+        conn.execute("PRAGMA user_version = 7")
 
 
 def migrate_workflow(conn: sqlite3.Connection) -> None:

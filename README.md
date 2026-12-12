@@ -1,7 +1,7 @@
 # AgentPilot
 
 여러 프로젝트에서 개발 역할, 구독 가용성, 승인과 인계를 관리하는 Windows용 로컬 도구입니다.
-P05-3은 작업별 추천·제외 사유를 보여줍니다. 배정과 해제는 수동이며 Agent를 실행하지 않습니다.
+체크포인트와 역할별 인수인계를 로컬에 저장하고, 중단이 의심되는 구현 작업을 조회할 수 있습니다.
 
 ## Windows에서 실행
 
@@ -52,7 +52,7 @@ Provider는 claude, codex, agy이며 Agent 등록 시 함께 등록됩니다. �
 ```
 
 기본 offline은 상태를 확인하지 않아 추천하지 않습니다. mock은 합성 응답, herdr는 읽기 전용 실시간 조회입니다.
-추천은 기존 스키마 4 DB만 읽습니다. `recommended`와 `excluded`의 `reasons`에서 프로젝트와 Agent의
+추천은 기존 스키마 7 DB만 읽습니다. `recommended`와 `excluded`의 `reasons`에서 프로젝트와 Agent의
 허용 역할, 작업 단계와 승인 대상, 현재 점유, 과거 구현 참여 및 입력 준비 상태를 확인할 수 있습니다.
 조건을 통과한 후보 중 구독 가용성이 확인된 Agent를 먼저 표시하고 동률은 로컬 ID 오름차순입니다.
 구독량 unknown은 잔량이 보장되지 않는다는 뜻이며 별도로 표시합니다. 프로젝트 우선순위는 사용하지 않습니다.
@@ -105,8 +105,10 @@ workflow와 git_policy는 상태 전이에, roles는 후보 조회와 배정에 
 
 ## 작업과 승인 기록
 
-기존 P02~P05-1 DB는 첫 프로젝트·작업·Pool 명령에서 스키마 4로 자동 전환됩니다.
-전환 전 앱을 종료하고 DB 폴더를 별도 보관하세요. 이전 버전은 스키마 4를 읽지 못합니다.
+P06-4까지의 DB는 일반 프로젝트·작업·Pool 명령, 체크포인트 저장 또는 인수인계 생성 시 스키마 7로 전환됩니다.
+전환 전 앱을 종료하고 DB 폴더를 별도 보관하세요. 이전 버전은 스키마 7을 읽지 못합니다.
+조회 전용 복원·비교 명령은 DB를 업그레이드하지 않습니다. 전환 후 기존 체크포인트도 복원할 수 있습니다.
+배정 추천과 체크포인트·인수인계 읽기 명령은 DB를 생성하거나 업그레이드하지 않습니다.
 위 예시의 `$ap`, `$project`를 사용합니다. 모든 task 명령의 결과는 JSON입니다.
 
 아래 mock-a와 mock-b는 예시 프로젝트 정책의 로컬 ID입니다. 실제 사용 시 두 별칭을
@@ -164,6 +166,95 @@ Pool을 쓰지 않고 역할 제한도 없는 기존 작업은 P03 방식으로 
 
 이 도구는 단일 사용자용 기록 기능입니다. 입력한 사용자 신원, 산출물, Git 상태를 직접 확인하지 않습니다.
 아래 [보안 문서](docs/SECURITY.md)와 [전이 규칙](docs/FDS.md)을 참고하세요.
+
+## 체크포인트 저장과 새 세션에서 조회
+
+기존 프로젝트와 작업의 UUID를 사용합니다. 새 터미널에서도 같은 두 UUID를 지정하세요.
+저장은 매번 새 기록을 추가합니다. 목표와 범위는 해당 작업의 제목과 범위에서 가져옵니다.
+
+```powershell
+$ap = ".\dist\AgentPilot.exe"
+$projectId = "<프로젝트 UUID>"
+$taskId = "<작업 UUID>"
+$cp = & $ap checkpoint save $projectId $taskId --completed "초안 작성" --next "테스트 결과 검토" | ConvertFrom-Json
+& $ap checkpoint list $projectId $taskId
+& $ap checkpoint show $projectId $taskId $cp.id
+& $ap checkpoint restore $projectId $taskId
+& $ap checkpoint restore $projectId $taskId --checkpoint $cp.id
+```
+
+`list`는 최신순이며 `restore`는 기본적으로 최신 기록과 현재 상태를 JSON으로 비교합니다.
+`saved`는 참고용 과거 기록이고 `current`는 현재 작업 버전과 그 버전의 마지막 승인 요청입니다.
+승인 요청 ID나 상태가 달라지면 `approval_changed`와 `warning`이 표시됩니다.
+`saved_approval_status_now`는 저장 당시 요청의 현재 상태입니다. 과거 승인으로 작업을 시작할 수 없습니다.
+읽기는 현재 작업·승인·배정을 변경하지 않으며 Agent 세션을 재개하지 않습니다.
+
+완료 지점과 다음 행동은 각각 1~1,000자의 짧은 한 줄 메모입니다. 자동 실행하거나 전송하지 않습니다.
+제목·범위와 메모는 로컬 DB에 평문으로 남고 명령행 인자는 셸 기록에도 남을 수 있습니다.
+인증정보, 세션·로그 원문, 소스 코드를 입력하지 마세요.
+
+## 체크포인트에서 인수인계 만들기
+
+위 예시의 프로젝트·작업·체크포인트 UUID를 사용합니다. 받는 역할은 `pm`, `coder`, `reviewer` 중 선택합니다.
+
+```powershell
+$h = & $ap handoff create $projectId $taskId $cp.id reviewer --changes "검색 조건 수정" --limitations "실환경 미검증" --review-request "빈 결과 처리 확인" --prohibited "외부 전송 금지" | ConvertFrom-Json
+& $ap handoff list $projectId $taskId
+& $ap handoff show $projectId $taskId $h.id
+```
+
+`user_notes.role_focus`에는 PM용 남은 일과 결정, Coder용 변경과 다음 작업, Reviewer용 검토 요청과 검증 한계가 먼저 나옵니다.
+`--decision`과 `--verification`으로 해당 작업의 결정과 검증 결과를 직접 요약할 수 있습니다.
+누락된 메모는 null입니다. 모든 메모는 한 줄 1~1,000자의 평문 데이터입니다. 원문 로그·인증정보·세션 기록을 넣지 마세요.
+
+`checkpoint`, `at_creation`, `current`에서 저장·생성·조회 시점의 승인을 구분합니다.
+등록된 작업 범위와 승인 근거가 확인된 구현 범위는 별도입니다. 이전 승인은 실행 권한을 부여하지 않습니다.
+`warning`과 `current.pending_request`를 확인하세요. 조회는 읽기 전용이며 배정·전송·실행·세션 재개를 하지 않습니다.
+
+## 중단이 의심되는 구현 작업 조회 (P06-4)
+
+```powershell
+.\dist\AgentPilot.exe recovery inspect <project-id> <task-id>
+.\dist\AgentPilot.exe recovery inspect <project-id> <task-id> --source mock
+.\dist\AgentPilot.exe recovery inspect <project-id> <task-id> --source herdr
+```
+
+기본값은 오프라인입니다. `mock`은 예시 목록, `herdr`는 읽기 전용 에이전트 목록을 조회합니다.
+`observation`은 미조회·실패·미지원·증거 없음 등을 구분하며 `reasons`에 판단 근거가 나옵니다.
+Herdr 0.9.5에서 `agent_working`은 해당 에이전트가 바쁘다는 뜻입니다. 대상 작업의 실행 여부는 알 수 없습니다.
+목록 누락이나 idle·done도 중단 증거가 아니므로 현재 CLI에서는 사용자 확인이 필요합니다.
+
+실행 단위 관찰은 현재 모의 테스트에서만 검증합니다. 실행 중이면 `do_not_resume`, 중단이 확인되고
+최신 체크포인트·작업 버전·구현 시작 승인·당시부터 유지된 배정이 일치할 때만 `manual_resume_review`가 됩니다.
+증거가 부족하거나 충돌하면 `user_confirmation_required`입니다. 조회는 승인이나 배정을 바꾸지 않으며
+어떤 결과도 재개를 허가하지 않습니다(`execution_authorized=false`).
+
+## 체크포인트와 Git 상태 비교 (P06-5)
+
+Git이 PATH에 있어야 합니다. 아래 변수에는 등록된 프로젝트와 그 작업의 ID, 등록 당시의 로컬
+checkout 루트 절대 경로를 넣습니다. 별도 linked worktree는 그 루트 자체가 등록돼 있어야 합니다.
+
+```powershell
+$ap = ".\dist\AgentPilot.exe"
+$root = "<등록한 로컬 checkout 절대 경로>"
+$cp = & $ap checkpoint save $projectId $taskId --completed "구현" --next "검증" --worktree $root | ConvertFrom-Json
+& $ap checkpoint compare-git $projectId $taskId $cp.id --worktree $root
+```
+
+- 저장 시 `--worktree`를 생략하면 Git을 읽지 않습니다. 명시한 경우 관찰 실패 시 저장 전체를 취소합니다.
+  이전 체크포인트에 기준을 소급 생성하지 않습니다.
+- `baseline`과 `current`는 브랜치 이름의 해시(`branch_id`, detached HEAD는 null), HEAD 커밋,
+  staged·unstaged·untracked 경로 수입니다. 개수가 같아도 경로나 내용이 바뀌면 `changed`에 표시합니다.
+  파일명·내용·원격 주소는 출력하거나 DB에 저장하지 않습니다.
+- Git 구성과 필터를 실행하지 않고 HEAD 트리, 인덱스, 일반 파일의 원시 바이트를 대조합니다.
+  줄바꿈 변환이나 LFS 필터가 있으면 Git 상태와 다를 수 있습니다. 미추적 파일에는 저장소의
+  .gitignore와 info/exclude만 적용합니다. 전역 제외 규칙, 파일 시각, 작업 폴더의 실행 비트는 비교하지 않습니다.
+- SHA-1 기반 일반 로컬 checkout을 대상으로 합니다. 초기 커밋이 없거나 링크·서브모듈·충돌·특수 설정이
+  있으면 비교를 거부할 수 있습니다. 두 번 읽으므로 대형 저장소는 느릴 수 있습니다.
+  관찰 도중 차이, 오래된 기준, 범위 불일치, Git 오류는 `unknown`과 사유로 표시합니다.
+  두 관찰 사이에 변경 후 원상 복구한 경우와 마지막 관찰 이후의 변경은 검출을 보장하지 않습니다.
+- `observed_match`는 관찰한 Git 항목만 일치한다는 뜻입니다. 미커밋 변경이 남아 있어도 가능합니다.
+  승인·배정·중단 여부는 `recovery inspect`로 별도 확인하세요. 비교는 재개 권한을 부여하지 않습니다.
 
 ## 개발 및 빌드
 

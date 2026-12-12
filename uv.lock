@@ -4,7 +4,7 @@ requires-python = ">=3.12"
 
 [[package]]
 name = "agentpilot"
-version = "0.1.0.dev7"
+version = "0.1.0.dev11"
 source = { editable = "." }
 dependencies = [
     { name = "rich" },
