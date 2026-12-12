@@ -1,7 +1,7 @@
 # AgentPilot
 
 여러 프로젝트에서 개발 역할, 구독 가용성, 승인과 인계를 관리하는 Windows용 로컬 도구입니다.
-P03은 로컬 프로젝트, 작업, 결정, 승인과 검토 기록을 관리합니다. 실제 AI나 GitHub에 연결하지 않습니다.
+P04는 로컬 프로젝트와 승인 기록을 관리하고, 요청 시 Herdr 목록을 읽습니다. AI에 프롬프트를 보내거나 GitHub에 연결하지 않습니다.
 
 ## Windows에서 실행
 
@@ -17,6 +17,24 @@ P03은 로컬 프로젝트, 작업, 결정, 승인과 검토 기록을 관리합
 
 `status`는 저장 예정 경로와 현재 비활성화된 기능을 보여 줍니다. 경로를 생성하지 않습니다.
 `demo`에 표시되는 세 Agent와 사용량은 합성 데이터입니다.
+
+## Herdr 읽기 전용 조회
+
+Windows PATH에 신뢰할 수 있는 Herdr 0.9.5가 있을 때 사용합니다. 목록은 JSON으로 출력합니다.
+
+```powershell
+.\dist\AgentPilot.exe herdr check
+.\dist\AgentPilot.exe herdr workspaces
+.\dist\AgentPilot.exe herdr panes --timeout 5
+.\dist\AgentPilot.exe herdr agents
+.\dist\AgentPilot.exe herdr agents --mock
+```
+
+`check`는 설치된 CLI와 내장 스키마(Protocol 22, Schema 1)를 검사합니다. 서버 연결은 목록 명령에서 확인합니다.
+각 목록에 `--mock`을 붙이면 Herdr 없이 합성 데이터를 사용합니다. 시간 제한은 하위 명령당 1~60초이며 기본은 5초입니다.
+오류는 표준 오류에 코드로 반환하며 종료 코드는 2입니다. 권한 거부 시 재시도나 권한 변경을 하지 않습니다.
+실제 Agent가 없으면 빈 배열을 반환합니다. Quota는 unknown으로 유지합니다.
+세션 ID는 메모리에서만 사용하며 출력에는 존재 여부만 표시합니다. 조회 결과는 DB에 저장하지 않습니다.
 
 ## 프로젝트 등록과 관리
 

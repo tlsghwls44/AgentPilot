@@ -1,15 +1,36 @@
 from dataclasses import dataclass
 
-from agentpilot.agents import AgentSnapshot, Availability, Quota
+from agentpilot.agents import (
+    AgentSnapshot,
+    Availability,
+    PaneSnapshot,
+    Quota,
+    WorkspaceSnapshot,
+)
 
 
 @dataclass(frozen=True)
 class MockAdapter:
     agents: tuple[AgentSnapshot, ...] = (
-        AgentSnapshot("mock-a", Availability.IDLE),
-        AgentSnapshot("mock-b", Availability.WORKING, Quota.AVAILABLE),
-        AgentSnapshot("mock-c", Availability.IDLE, Quota.EXHAUSTED),
+        AgentSnapshot("mock-a", Availability.IDLE, Quota.UNKNOWN, "w1", "w1:p1", "t1", "demo"),
+        AgentSnapshot("mock-b", Availability.WORKING, Quota.AVAILABLE, "w1", "w1:p2", "t2"),
+        AgentSnapshot("mock-c", Availability.IDLE, Quota.EXHAUSTED, "w1", "w1:p3", "t3"),
     )
 
     def list_agents(self) -> tuple[AgentSnapshot, ...]:
         return self.agents
+
+    def list_workspaces(self) -> tuple[WorkspaceSnapshot, ...]:
+        return (WorkspaceSnapshot("w1", Availability.WORKING),)
+
+    def list_panes(self) -> tuple[PaneSnapshot, ...]:
+        return tuple(
+            PaneSnapshot(
+                a.workspace_id or "w1",
+                a.pane_id or f"w1:p{i}",
+                a.terminal_id or f"t{i}",
+                a.state,
+                a.session_id,
+            )
+            for i, a in enumerate(self.agents, 1)
+        )

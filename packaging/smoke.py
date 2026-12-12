@@ -26,6 +26,7 @@ with tempfile.TemporaryDirectory(prefix="AgentPilot 한글 ") as directory:
     assert run("--version").strip() == f"AgentPilot {version}"
     assert "status" in run("--help")
     assert "exhausted" in run("demo")
+    assert json.loads(run("herdr", "agents", "--mock"))["source"] == "mock"
     assert json.loads(run("status", "--json"))["data_root"] == str(root / "AgentPilot")
     assert list(root.iterdir()) == [exe]
     target = root / "샘플 프로젝트"

@@ -38,6 +38,17 @@ workflow가 remote인 경우에만 committed → push → pushed → pr → pr_o
 변경 해시, 대상 브랜치 등 동작을 구분할 정보를 입력한다. 실제 Git 연동은 P08~P09에서 검증한다.
 기본 workflow는 local이다. 사용자 설정으로 필수 승인 단계를 생략할 수 없다.
 
+## P04 Herdr 조회 계약
+
+Windows CLI의 `--version`, `api schema --json`과 workspace, pane, agent의 list만 허용한다.
+0.9.5 / Protocol 22 / Schema 1 조합이 다르면 목록 요청 전에 중단한다.
+각 목록은 id와 result가 있는 응답에서 result.type과 대응하는 배열을 확인한다.
+WorkspaceInfo, PaneInfo, AgentInfo 중 사용하는 필드의 형식을 검사한다.
+agent_status의 idle, working, blocked, done, unknown을 보존하고 미지원 문자열은 unknown으로 처리한다.
+AgentSessionInfo의 kind가 id인 경우에만 value를 ID로 사용하며 path를 열지 않는다.
+세션 미보고는 ID 없음으로 표시한다. Agent 별칭이 없으면 표시용으로 pane_id를 사용한다.
+실제 제어와 Socket 연결, 원격 머신 선택, 서버 버전 조회는 포함하지 않는다.
+
 ## 전체 기능과 수용 조건
 
 | 식별자 | 요구사항 | 수용 기준 |
