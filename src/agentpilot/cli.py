@@ -1,0 +1,70 @@
+import json
+from typing import Annotated
+
+import typer
+from rich.console import Console
+from rich.table import Table
+
+from agentpilot import __version__
+from agentpilot.agents import AgentReader
+from agentpilot.mock import MockAdapter
+from agentpilot.paths import data_root
+
+app = typer.Typer(no_args_is_help=True, add_completion=False)
+
+
+@app.callback(invoke_without_command=True)
+def root(
+    ctx: typer.Context,
+    show_version: Annotated[bool, typer.Option("--version", "-V")] = False,
+) -> None:
+    """Inspect the local AgentPilot environment and synthetic agent data."""
+    if show_version:
+        typer.echo(f"AgentPilot {__version__}")
+        raise typer.Exit()
+    if ctx.invoked_subcommand is None:
+        typer.echo(ctx.get_help())
+
+
+@app.command()
+def status(as_json: Annotated[bool, typer.Option("--json")] = False) -> None:
+    """Show local defaults without creating storage or contacting providers."""
+    try:
+        location = data_root()
+    except ValueError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(2) from exc
+
+    values = {
+        "data_root": str(location),
+        "telemetry": False,
+        "external_transmission": False,
+        "live_agents_enabled": False,
+    }
+    if as_json:
+        typer.echo(json.dumps(values))
+        return
+
+    table = Table(title="AgentPilot · Local settings")
+    table.add_column("Setting")
+    table.add_column("Value")
+    for name, value in values.items():
+        table.add_row(name, str(value))
+    Console(markup=False).print(table)
+
+
+def display_agents(reader: AgentReader) -> None:
+    table = Table("Agent", "State", "Quota", title="Simulation · synthetic data only")
+    for agent in reader.list_agents():
+        table.add_row(agent.name, agent.state.value, agent.quota.value)
+    Console(markup=False).print(table)
+
+
+@app.command()
+def demo() -> None:
+    """Show a mock pool. No real agents are started."""
+    display_agents(MockAdapter())
+
+
+def main() -> None:
+    app(prog_name="agentpilot")

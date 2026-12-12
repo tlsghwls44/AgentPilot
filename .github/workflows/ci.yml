@@ -1,0 +1,31 @@
+name: Windows CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        python: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.11.6"
+      - run: uv sync --locked --python ${{ matrix.python }} --group bundle
+      - run: .venv/Scripts/ruff.exe check .
+      - run: .venv/Scripts/ruff.exe format --check .
+      - run: .venv/Scripts/python.exe -m pytest -q
+      - if: matrix.python == '3.13'
+        run: .venv/Scripts/python.exe -m PyInstaller --noconfirm --clean --log-level WARN --onefile --name AgentPilot --specpath build src/agentpilot/__main__.py
+      - if: matrix.python == '3.13'
+        run: .venv/Scripts/python.exe packaging/smoke.py

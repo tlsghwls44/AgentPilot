@@ -1,0 +1,31 @@
+[project]
+name = "agentpilot"
+version = "0.1.0.dev1"
+description = "Local, approval-driven development orchestrator"
+requires-python = ">=3.12"
+dependencies = ["typer>=0.16,<1", "rich>=14,<16"]
+
+[project.scripts]
+agentpilot = "agentpilot.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8,<10", "ruff>=0.11,<1"]
+bundle = [
+    "pyinstaller>=6.14,<7; sys_platform == 'win32'",
+    "tzdata; sys_platform == 'win32'",
+]
+
+[build-system]
+requires = ["uv_build>=0.11.6,<0.12"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 96
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
