@@ -26,6 +26,9 @@ class AgentSnapshot:
     pane_id: str | None = None
     terminal_id: str | None = None
     session_id: str | None = field(default=None, repr=False)
+    provider: str | None = None
+    alias: str | None = field(default=None, repr=False)
+    interactive_ready: bool | None = None
 
 
 class AgentReader(Protocol):

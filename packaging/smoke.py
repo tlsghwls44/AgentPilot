@@ -39,5 +39,14 @@ with tempfile.TemporaryDirectory(prefix="AgentPilot 한글 ") as directory:
     request = json.loads(run("task", "request", task["id"], "implementation", "mock-a"))
     assert json.loads(run("task", "approvals", item["id"])) == [request]
     assert json.loads(run("task", "show", task["id"]))["state"] == "pending"
+    run("pool", "add", "sample", "claude", "--role", "pm", "--alias", "mock-a")
+    assert not json.loads(run("pool", "list"))["agents"][0]["available"]
+    candidates = json.loads(run("pool", "candidates", "pm", "--source", "mock"))
+    assert candidates["source"] == "mock" and candidates["agents"][0]["available"]
+    preview_task = json.loads(run("task", "create", item["id"], "draft", "example"))
+    result = json.loads(run("pool", "recommend", preview_task["id"], "pm", "--source", "mock"))
+    assert [a["id"] for a in result["recommended"]] == ["sample"]
+    assert json.loads(run("task", "approvals", item["id"])) == [request]
+    assert json.loads(run("pool", "assignments")) == []
     assert not list(target.iterdir())
     print("Standalone CLI smoke passed")

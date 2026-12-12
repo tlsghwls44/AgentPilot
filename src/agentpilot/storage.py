@@ -8,7 +8,7 @@ from pathlib import Path
 
 from agentpilot.paths import data_root
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 4
 APP_ID = 0x41504C54
 
 
@@ -72,6 +72,29 @@ def migrate(conn: sqlite3.Connection) -> None:
     if version == 1:
         migrate_workflow(conn)
         conn.execute("PRAGMA user_version = 2")
+        version = 2
+    if version == 2:
+        conn.execute("""CREATE TABLE providers (
+            id TEXT PRIMARY KEY CHECK(id IN ('claude','codex','agy')))""")
+        conn.execute("""CREATE TABLE agents (
+            id TEXT PRIMARY KEY NOT NULL, provider TEXT NOT NULL REFERENCES providers(id),
+            alias TEXT UNIQUE, roles TEXT NOT NULL)""")
+        conn.execute("PRAGMA user_version = 3")
+        version = 3
+    if version == 3:
+        conn.execute("""CREATE TABLE role_assignments (
+            id TEXT PRIMARY KEY NOT NULL,
+            task_id TEXT NOT NULL REFERENCES tasks(id),
+            revision INTEGER NOT NULL,
+            role TEXT NOT NULL CHECK(role IN ('pm','coder','reviewer')),
+            agent_id TEXT NOT NULL REFERENCES agents(id),
+            assigned_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            released_at TEXT)""")
+        conn.execute("""CREATE UNIQUE INDEX active_agent ON role_assignments(agent_id)
+                        WHERE released_at IS NULL""")
+        conn.execute("""CREATE UNIQUE INDEX active_task_role ON role_assignments(task_id,role)
+                        WHERE released_at IS NULL""")
+        conn.execute("PRAGMA user_version = 4")
 
 
 def migrate_workflow(conn: sqlite3.Connection) -> None:
@@ -103,6 +126,21 @@ def migrate_workflow(conn: sqlite3.Connection) -> None:
     conn.execute("""CREATE TABLE contributors (
         task_id TEXT REFERENCES tasks(id), identity TEXT NOT NULL,
         PRIMARY KEY(task_id, identity))""")
+
+
+@contextmanager
+def read_registry(db: Path):
+    """Read a consistent current schema without initializing or upgrading a registry."""
+    with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)) as conn:
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA query_only=ON")
+        conn.execute("BEGIN")
+        if (
+            conn.execute("PRAGMA application_id").fetchone()[0] != APP_ID
+            or conn.execute("PRAGMA user_version").fetchone()[0] != SCHEMA_VERSION
+        ):
+            raise ValueError("Expected an existing AgentPilot registry at the current schema")
+        yield conn
 
 
 @contextmanager

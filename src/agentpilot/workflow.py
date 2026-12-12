@@ -6,6 +6,8 @@ import sqlite3
 import unicodedata
 from uuid import uuid4
 
+from agentpilot.pool import Role
+
 # Required prior state and resulting state when an approved action is recorded.
 GATES = {
     "implementation": ("draft", "implementing"),
@@ -221,12 +223,47 @@ class Workflow:
         self.move(task, state, status, actor="owner", approval=key)
         return self.approval(key)
 
+    def check_role(self, task, role, agent_id, *, assigning=False):
+        settings = json.loads(self.active(task["project_id"])["settings"])
+        expect(isinstance(settings, dict), "Invalid project policy")
+        allowed = settings.get("roles", {})
+        expect(isinstance(allowed, dict), "Invalid project roles")
+        expect(not allowed or allowed.get(role) == agent_id, "Project role not allowed")
+        agent = self.db.execute("SELECT * FROM agents WHERE id=?", (agent_id,)).fetchone()
+        if not agent:
+            # Preserve manual P03 records for tasks that never used the pool.
+            managed = self.db.execute(
+                """SELECT 1 FROM role_assignments WHERE task_id=?
+                   UNION ALL SELECT 1 FROM agents WHERE alias=?""",
+                (task["id"], agent_id),
+            ).fetchone()
+            expect(not assigning and not allowed and not managed, "Registered agent required")
+            return
+        roles = json.loads(agent["roles"])
+        expect(isinstance(roles, list) and role in roles, "Agent role not allowed")
+        if not assigning:
+            current = self.db.execute(
+                """SELECT 1 FROM role_assignments WHERE task_id=? AND revision=? AND role=?
+                   AND agent_id=? AND released_at IS NULL""",
+                (task["id"], task["revision"], role, agent_id),
+            ).fetchone()
+            expect(current, "Matching active assignment required")
+
+    def independent(self, key, reviewer):
+        contributor = self.db.execute(
+            """SELECT 1 FROM contributors WHERE task_id=? AND
+               (identity=? OR identity=(SELECT alias FROM agents WHERE id=?))""",
+            (key, reviewer, reviewer),
+        ).fetchone()
+        expect(not contributor, "A contributor cannot independently review this task")
+
     def record(self, key):
         approval = self.approval(key)
         task = self.check(approval, "approved", "ready")
         action = approval["action"]
         target = approval["target"]
         if action == "implementation":
+            self.check_role(task, Role.CODER, target)
             self.db.execute(
                 "INSERT OR IGNORE INTO contributors VALUES(?,?)", (task["id"], target)
             )
@@ -240,6 +277,7 @@ class Workflow:
         task = self.task(key)
         self.active(task["project_id"])
         expect(task["state"] == "implementing")
+        self.check_role(task, Role.CODER, task["coder"])
         self.db.execute("UPDATE tasks SET artifact=? WHERE id=?", (required(artifact), key))
         return self.move(
             task, "waiting_review", "submitted", actor=task["coder"], artifact=artifact
@@ -251,10 +289,8 @@ class Workflow:
         expect(task["state"] == "waiting_review")
         expect(task["artifact"] == required(artifact), "Review artifact has changed")
         reviewer = identity(reviewer)
-        contributor = self.db.execute(
-            "SELECT 1 FROM contributors WHERE task_id=? AND identity=?", (key, reviewer)
-        ).fetchone()
-        expect(not contributor, "A contributor cannot independently review this task")
+        self.independent(key, reviewer)
+        self.check_role(task, Role.REVIEWER, reviewer)
         reviewed = self.move(
             task,
             "verified" if passed else "rework",

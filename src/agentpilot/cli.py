@@ -10,6 +10,7 @@ from agentpilot.agents import AgentReader
 from agentpilot.herdr_cli import app as herdr_app
 from agentpilot.mock import MockAdapter
 from agentpilot.paths import data_root
+from agentpilot.pool_cli import app as pool_app
 from agentpilot.project_cli import app as project_app
 from agentpilot.workflow_cli import app as workflow_app
 
@@ -17,6 +18,7 @@ app = typer.Typer(no_args_is_help=True, add_completion=False)
 app.add_typer(project_app, name="project")
 app.add_typer(workflow_app, name="task")
 app.add_typer(herdr_app, name="herdr")
+app.add_typer(pool_app, name="pool")
 
 
 @app.callback(invoke_without_command=True)

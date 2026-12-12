@@ -180,5 +180,5 @@ def test_upgrade_from_v1(tmp_path, monkeypatch):
         conn.execute("INSERT INTO projects VALUES('legacy',1)")
     assert cli("create", "legacy", "new", "scope")["project_id"] == "legacy"
     with registry(db) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 4
         assert not conn.execute("PRAGMA foreign_key_check").fetchall()

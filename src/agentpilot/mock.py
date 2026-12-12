@@ -12,9 +12,40 @@ from agentpilot.agents import (
 @dataclass(frozen=True)
 class MockAdapter:
     agents: tuple[AgentSnapshot, ...] = (
-        AgentSnapshot("mock-a", Availability.IDLE, Quota.UNKNOWN, "w1", "w1:p1", "t1", "demo"),
-        AgentSnapshot("mock-b", Availability.WORKING, Quota.AVAILABLE, "w1", "w1:p2", "t2"),
-        AgentSnapshot("mock-c", Availability.IDLE, Quota.EXHAUSTED, "w1", "w1:p3", "t3"),
+        AgentSnapshot(
+            "mock-a",
+            Availability.IDLE,
+            Quota.UNKNOWN,
+            "w1",
+            "w1:p1",
+            "t1",
+            "demo",
+            provider="claude",
+            alias="mock-a",
+            interactive_ready=True,
+        ),
+        AgentSnapshot(
+            "mock-b",
+            Availability.WORKING,
+            Quota.AVAILABLE,
+            "w1",
+            "w1:p2",
+            "t2",
+            provider="codex",
+            alias="mock-b",
+            interactive_ready=True,
+        ),
+        AgentSnapshot(
+            "mock-c",
+            Availability.IDLE,
+            Quota.EXHAUSTED,
+            "w1",
+            "w1:p3",
+            "t3",
+            provider="agy",
+            alias="mock-c",
+            interactive_ready=True,
+        ),
     )
 
     def list_agents(self) -> tuple[AgentSnapshot, ...]:

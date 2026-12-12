@@ -168,6 +168,21 @@ class HerdrAdapter:
             name = row.get("name")
             if name is not None and not isinstance(name, str):
                 raise HerdrError("invalid_response")
+            label = row.get("agent")
+            if label is not None and not isinstance(label, str):
+                raise HerdrError("invalid_response")
+            provider = {
+                "claude": "claude",
+                "codex": "codex",
+                "agy": "agy",
+                "antigravity-cli": "agy",
+            }.get((label or "").casefold())
+            ready = row.get("interactive_ready")
+            for flag in ("interactive_ready", "launch_pending", "screen_detection_skipped"):
+                if flag in row and not isinstance(row[flag], bool):
+                    raise HerdrError("invalid_response")
+            if row.get("launch_pending") or row.get("screen_detection_skipped"):
+                ready = False
             agents.append(
                 AgentSnapshot(
                     name=name or info.pane_id,
@@ -176,6 +191,9 @@ class HerdrAdapter:
                     pane_id=info.pane_id,
                     terminal_id=info.terminal_id,
                     session_id=info.session_id,
+                    provider=provider,
+                    alias=name,
+                    interactive_ready=ready,
                 )
             )
         return tuple(agents)
