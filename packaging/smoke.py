@@ -84,6 +84,10 @@ with tempfile.TemporaryDirectory(prefix="AgentPilot 한글 ") as directory:
     assert preview["evidence"]["ci"] == "passed" and preview["live_status"] == "unknown"
     assert not preview["remote_actions_allowed"] and preview["decision"] == "blocked"
     assert "local_commit_unverified" in preview["blockers"]
+    board = json.loads(run("dashboard", "--project", item["id"], "--json"))
+    assert board["read_only"] and board["quota"] == "unknown"
+    assert board["projects"][0]["pending"] == 1
+    assert "승인 대기" in run("dashboard")
     assert db.read_bytes() == before
     assert not list(target.iterdir())
     print("Standalone CLI smoke passed")

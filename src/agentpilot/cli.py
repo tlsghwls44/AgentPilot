@@ -8,6 +8,7 @@ from rich.table import Table
 from agentpilot import __version__
 from agentpilot.agents import AgentReader
 from agentpilot.checkpoint_cli import app as checkpoint_app
+from agentpilot.dashboard_cli import dashboard
 from agentpilot.git_cli import app as git_app
 from agentpilot.github_cli import app as github_app
 from agentpilot.handoff_cli import app as handoff_app
@@ -29,6 +30,7 @@ app.add_typer(handoff_app, name="handoff")
 app.add_typer(recovery_app, name="recovery")
 app.add_typer(git_app, name="git")
 app.add_typer(github_app, name="github")
+app.command()(dashboard)
 
 
 @app.callback(invoke_without_command=True)
