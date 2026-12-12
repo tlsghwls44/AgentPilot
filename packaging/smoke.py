@@ -34,5 +34,9 @@ with tempfile.TemporaryDirectory(prefix="AgentPilot 한글 ") as directory:
     assert item["name"] == target.name
     assert json.loads(run("project", "list", "--json")) == [item]
     assert json.loads(run("project", "show", item["id"], "--json")) == item
+    task = json.loads(run("task", "create", item["id"], "작업", "로컬 테스트"))
+    request = json.loads(run("task", "request", task["id"], "implementation", "mock-a"))
+    assert json.loads(run("task", "approvals", item["id"])) == [request]
+    assert json.loads(run("task", "show", task["id"]))["state"] == "pending"
     assert not list(target.iterdir())
     print("Standalone CLI smoke passed")

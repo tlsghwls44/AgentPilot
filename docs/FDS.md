@@ -19,6 +19,25 @@
 | project deactivate / activate ID | 데이터 보존, 기본 목록 포함 여부만 변경 | test_preserve_project |
 | 스키마 초기화 | 실패 시 롤백, 미래 버전과 다른 DB 거절 | test_schema_and_rollback, test_foreign_database |
 
+## P03 구현 계약
+
+| 명령 | 전제와 결과 |
+| --- | --- |
+| task create / decision | 활성 프로젝트에 초안 또는 결정과 근거를 기록 |
+| task request | 허용된 단계에서만 pending 요청 1건 생성. implementation의 대상은 구현자 ID |
+| task approve / reject | 승인 시 요청 ID와 SHA-256 전체 일치 필요. ready로 이동하거나 거절 시 원래 단계 복귀 |
+| task record | 승인 1회 소비. 구현 시작 또는 해당 Git 동작 완료를 수동 기록 |
+| task submit | implementing에서 산출물 참조를 저장하고 waiting_review로 이동 |
+| task review | 구현 이력이 없는 ID와 동일 산출물 참조 요구. pass는 verified, rework는 다음 초안 |
+| task revise | 완료 전 범위 수정, 기존 요청 및 미사용 승인 무효화, revision 증가 |
+| task finish | 로컬 작업이 verified 또는 committed이면 completed로 이동 |
+
+Git 단계는 기본 차단한다. git_policy가 write인 경우 verified → commit → committed를 기록할 수 있다.
+workflow가 remote인 경우에만 committed → push → pushed → pr → pr_open → merge → completed를 추가 허용한다.
+각 화살표의 동작마다 별도 요청, 승인, 기록이 필요하다. 대상에는 사용자가 확인한 기준 Commit,
+변경 해시, 대상 브랜치 등 동작을 구분할 정보를 입력한다. 실제 Git 연동은 P08~P09에서 검증한다.
+기본 workflow는 local이다. 사용자 설정으로 필수 승인 단계를 생략할 수 없다.
+
 ## 전체 기능과 수용 조건
 
 | 식별자 | 요구사항 | 수용 기준 |

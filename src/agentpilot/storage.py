@@ -8,7 +8,7 @@ from pathlib import Path
 
 from agentpilot.paths import data_root
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 APP_ID = 0x41504C54
 
 
@@ -66,8 +66,43 @@ def migrate(conn: sqlite3.Connection) -> None:
         """)
         conn.execute(f"PRAGMA application_id = {APP_ID}")
         conn.execute("PRAGMA user_version = 1")
+        version = 1
     elif owner != APP_ID:
         raise ValueError("Unrecognized database")
+    if version == 1:
+        migrate_workflow(conn)
+        conn.execute("PRAGMA user_version = 2")
+
+
+def migrate_workflow(conn: sqlite3.Connection) -> None:
+    # Keep DDL and the version marker inside the caller's transaction.
+    conn.execute("""CREATE TABLE tasks (
+        id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id),
+        title TEXT NOT NULL, scope TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1,
+        state TEXT NOT NULL DEFAULT 'draft', artifact TEXT, coder TEXT,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
+    conn.execute("CREATE INDEX tasks_project ON tasks(project_id, state)")
+    conn.execute("""CREATE TABLE approvals (
+        id TEXT PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks(id),
+        revision INTEGER NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL,
+        fingerprint TEXT NOT NULL, snapshot TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN
+            ('pending','approved','rejected','invalidated','consumed')),
+        reason TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, decided_at TEXT)""")
+    conn.execute("""CREATE UNIQUE INDEX one_open_request ON approvals(task_id)
+                    WHERE status IN ('pending','approved')""")
+    conn.execute("""CREATE TABLE decisions (
+        id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id),
+        summary TEXT NOT NULL, rationale TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
+    conn.execute("""CREATE TABLE audit_events (
+        seq INTEGER PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id),
+        task_id TEXT REFERENCES tasks(id), event TEXT NOT NULL, actor TEXT NOT NULL,
+        details TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
+    conn.execute("CREATE INDEX audit_project ON audit_events(project_id, seq)")
+    conn.execute("""CREATE TABLE contributors (
+        task_id TEXT REFERENCES tasks(id), identity TEXT NOT NULL,
+        PRIMARY KEY(task_id, identity))""")
 
 
 @contextmanager

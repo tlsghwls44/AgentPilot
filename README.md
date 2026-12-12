@@ -1,7 +1,7 @@
 # AgentPilot
 
 여러 프로젝트에서 개발 역할, 구독 가용성, 승인과 인계를 관리하는 Windows용 로컬 도구입니다.
-P02는 로컬 프로젝트 관리와 모의 Agent 조회를 제공합니다. 실제 AI나 GitHub에 연결하지 않습니다.
+P03은 로컬 프로젝트, 작업, 결정, 승인과 검토 기록을 관리합니다. 실제 AI나 GitHub에 연결하지 않습니다.
 
 ## Windows에서 실행
 
@@ -42,7 +42,47 @@ ID는 전체 UUID를 사용합니다. 비활성화하면 기본 목록에서만 
 
 `--settings`는 [TOML 예시](examples/project.toml) 형식의 정책 전체를 가져와 교체합니다.
 지정하지 않으면 기존 설정을 유지합니다. 자격 증명은 넣지 마세요. 설정은 로컬 DB에 평문으로 저장됩니다.
-P02는 정책을 저장하고 표시하는 단계입니다. 명령 실행, 역할 배정과 승인 통제는 후속 단계입니다.
+P03은 workflow와 git_policy를 상태 전이에 적용합니다. 역할과 명령 설정은 실행하지 않습니다.
+
+## 작업과 승인 기록
+
+기존 P02 DB는 첫 프로젝트 또는 작업 명령에서 스키마 2로 자동 전환됩니다.
+전환 전 앱을 종료하고 DB 폴더를 별도 보관하세요. P02는 스키마 2를 읽지 못합니다.
+위 예시의 `$ap`, `$project`를 사용합니다. 모든 task 명령의 결과는 JSON입니다.
+
+```powershell
+& $ap task decision $project.id "로컬 전용" "외부 전송 금지"
+$task = & $ap task create $project.id "검색 개선" "빈 결과 안내와 테스트 추가" | ConvertFrom-Json
+$request = & $ap task request $task.id implementation mock-a | ConvertFrom-Json
+$request | ConvertTo-Json -Depth 10
+```
+
+Owner가 대상, 범위와 정책을 확인한 후 다음 중 하나를 직접 선택합니다.
+
+```powershell
+& $ap task approve $request.id $request.fingerprint "범위 확인"
+# 거절할 때는 위 명령 대신 다음을 사용합니다.
+# & $ap task reject $request.id "요구사항 보완 필요"
+```
+
+승인 후 실제 작업 시작과 검토 결과를 수동으로 기록하는 예시입니다.
+예시 참조값은 실제 변경을 구분할 수 있는 불변 식별자로 교체합니다.
+
+```powershell
+& $ap task record $request.id
+& $ap task submit $task.id "artifact-v1"
+& $ap task review $task.id mock-b "artifact-v1" pass "빈 결과 테스트 확인"
+& $ap task finish $task.id
+& $ap task audit $project.id
+```
+
+재시작 후 `task list`, `task approvals`, `task decisions`, `task audit`에 프로젝트 UUID를 전달해
+저장된 상태를 확인합니다. `task show`는 작업 UUID를 받습니다.
+범위를 수정할 때는 `task revise TASK_ID "새 범위"`로 다시 승인을 요청할 준비를 합니다.
+정책 변경이나 비활성화는 미완료 작업을 초안으로 되돌리므로 먼저 실제 진행 상태를 확인하세요.
+
+이 도구는 단일 사용자용 기록 기능입니다. 입력한 사용자 신원, 산출물, Git 상태를 직접 확인하지 않습니다.
+아래 [보안 문서](docs/SECURITY.md)와 [전이 규칙](docs/FDS.md)을 참고하세요.
 
 ## 개발 및 빌드
 

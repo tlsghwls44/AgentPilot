@@ -8,6 +8,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from agentpilot.storage import database_path, local_path, registry
+from agentpilot.workflow import Workflow
 
 
 def read_settings(file: Path) -> dict:
@@ -100,4 +101,8 @@ def project(project_id: str, *, name=None, priority=None, active=None, settings=
                 project_id,
             ),
         ).fetchone()
+        if row["active"] != updated["active"] or json.loads(row["settings"]) != json.loads(
+            updated["settings"]
+        ):
+            Workflow(conn).policy_changed(project_id)
         return public(updated)
