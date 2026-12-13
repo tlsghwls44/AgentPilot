@@ -1,9 +1,11 @@
-"""Read one local registry snapshot. No project files, adapters or free text in output."""
+"""Read one registry snapshot. Only the explicit PM view includes planning text."""
 
 import hashlib
+import json
 from datetime import UTC, datetime
 from uuid import UUID
 
+from agentpilot import pm
 from agentpilot.pool import Provider, Role
 from agentpilot.profiles import current
 from agentpilot.storage import database_path, read_registry
@@ -81,7 +83,7 @@ def _approval(w, task):
     return {"action": action, "status": status}
 
 
-def _task(w, project, task, unresolved):
+def _task(w, project, task, unresolved, view):
     approval = _approval(w, task)
     state = task["state"] if task["state"] in STATES else "unknown"
     rows = w.db.execute(
@@ -95,6 +97,7 @@ def _task(w, project, task, unresolved):
             "role": r["role"] if r["role"] in set(Role) else "unknown",
             "provider": r["provider"] if r["provider"] in set(Provider) else "unknown",
             "revision_matches": r["revision"] == task["revision"],
+            **({"agent": _plain(r["agent_id"])} if view == "roles" else {}),
             "execution": "unknown",
             "quota": "unknown",
         }
@@ -141,7 +144,53 @@ def _task(w, project, task, unresolved):
     }
 
 
-def _project(w, project):
+def _plain(value):
+    return "".join(c if c.isprintable() else " " for c in value)
+
+
+def _planning(db, project, row, task, detail):
+    state = task["state"]
+    group = (
+        "done"
+        if state == "completed"
+        else "todo"
+        if state in ("draft", "pending", "ready") and not row["coder"]
+        else "progress"
+    )
+    task.update(title=_plain(row["title"]), group=group)
+    if not detail:
+        return
+    task["scope"] = _plain(row["scope"])
+    task["next_source"] = "suggestion"
+    task["next_step"] = " / ".join(REASONS[r] for r in task["reasons"])
+    if state == "completed" or task["approval"]["status"] in ("unverified", "missing"):
+        return
+    try:
+        cp = pm.latest(db, project, row["id"])
+    except ValueError:
+        return
+    if not cp:
+        return
+    task.update(next_source="checkpoint", next_step=_plain(cp["notes"]["next_step"]))
+    h = db.execute(
+        """SELECT created_approval,created_revision,notes FROM handoffs
+        WHERE checkpoint_id=? AND role='pm' ORDER BY seq DESC LIMIT 1""",
+        (cp["id"],),
+    ).fetchone()
+    if (
+        h
+        and h["created_revision"] == cp["revision"]
+        and json.loads(h["created_approval"]) == cp["approval"]
+    ):
+        notes = json.loads(h["notes"])
+        task["pm_notes"] = {
+            k: _plain(notes[k])
+            for k in ("decision", "limitations", "prohibited")
+            if notes.get(k)
+        }
+
+
+def _project(w, project, view, detail):
     key = project["id"]
     unresolved = {
         r[0]
@@ -154,13 +203,38 @@ def _project(w, project):
             (key,),
         )
     }
-    tasks = [
-        _task(w, project, t, unresolved)
-        for t in w.db.execute(
-            "SELECT id,revision,state,coder FROM tasks WHERE project_id=? ORDER BY rowid",
-            (key,),
-        )
-    ]
+    tasks = []
+    extra = {}
+    if view == "pm":
+        extra["name"] = _plain(project["name"])
+        extra["last_activity"] = w.db.execute(
+            """SELECT MAX(stamp) FROM (
+            SELECT created_at stamp FROM projects WHERE id=?
+            UNION ALL SELECT created_at FROM audit_events WHERE project_id=?
+            UNION ALL SELECT saved_utc FROM checkpoints WHERE project_id=?
+            UNION ALL SELECT created_utc FROM handoffs h JOIN checkpoints c
+            ON c.id=h.checkpoint_id WHERE c.project_id=?
+            UNION ALL SELECT created_at FROM decisions WHERE project_id=?)""",
+            (key,) * 5,
+        ).fetchone()[0]
+        if detail:
+            extra["decisions"] = [
+                {k: _plain(v) for k, v in dict(d).items()}
+                for d in w.db.execute(
+                    """SELECT summary,rationale,created_at FROM decisions WHERE project_id=?
+                ORDER BY rowid DESC LIMIT 5""",
+                    (key,),
+                )
+            ]
+    for t in w.db.execute(
+        """SELECT id,revision,state,coder,title,scope FROM tasks
+           WHERE project_id=? ORDER BY rowid""",
+        (key,),
+    ):
+        item = _task(w, project, t, unresolved, view)
+        if view == "pm":
+            _planning(w.db, key, t, item, detail)
+        tasks.append(item)
     tasks.sort(
         key=lambda t: (
             not t["attention"],
@@ -170,6 +244,7 @@ def _project(w, project):
         )
     )
     return {
+        **extra,
         "id": _identifier(key),
         "active": bool(project["active"]),
         "priority": int(project["priority"]),
@@ -183,21 +258,40 @@ def _project(w, project):
     }
 
 
-def snapshot(project: str | None = None):
+def snapshot(project: str | None = None, view="default", *, detail=False):
     path = database_path()
     projects = []
     if path.exists():
         with read_registry(path) as db:
             w = Workflow(db)
             rows = db.execute(
-                """SELECT id,priority,active FROM projects
+                """SELECT id,priority,active,name FROM projects
                 WHERE (? IS NULL OR id=?) ORDER BY active DESC,priority DESC,id""",
                 (project, project),
             )
-            projects = [_project(w, p) for p in rows]
+            projects = [_project(w, p, view, detail or project is not None) for p in rows]
+            if view == "pm":
+                for p in projects:
+                    p["owner_queue"] = [
+                        {
+                            "id": t["id"],
+                            "revision": t["revision"],
+                            "action": t["approval"]["action"],
+                        }
+                        for t in p["tasks"]
+                        if t["approval"]["status"] == "pending"
+                    ]
+                    for t in p["tasks"]:
+                        del t["reservations"]
+            elif view == "roles":
+                for p in projects:
+                    for task in p["tasks"]:
+                        for a in task["reservations"]:
+                            a["availability"] = "unknown"
     if project is not None and not projects:
         raise LookupError
     return {
+        "view": view,
         "read_only": True,
         "profile": current(),
         "source": "local",

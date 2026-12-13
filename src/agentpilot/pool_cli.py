@@ -2,11 +2,12 @@
 
 import json
 import sqlite3
+import sys
 from typing import Annotated, Literal
 
 import typer
 
-from agentpilot import assignments, pool, quota
+from agentpilot import assignments, pm, pool, quota
 from agentpilot.herdr import HerdrAdapter, HerdrError
 from agentpilot.mock import MockAdapter, QuotaScenario
 from agentpilot.pool import Provider, Role
@@ -101,6 +102,22 @@ def recommend(task: str, role: Role, source: Source = "offline"):
         return {"source": source, "error": error, **result}
 
     output(preview)
+
+
+@app.command("claude-usage")
+def claude_usage(observed_at: int):
+    """Read one status JSON on stdin with its observation epoch. Does not save it."""
+    if sys.stdin.isatty():
+        raise typer.BadParameter("Pipe one JSON object")
+    output(lambda: pm.read_status(sys.stdin.buffer, observed_at))
+
+
+@app.command("pm-plan")
+def pm_plan(
+    project: str, task: str, handoff: str, source: Literal["offline", "mock"] = "offline"
+):
+    """Rehearse a local PM handoff. No live transfer or approval inheritance."""
+    output(lambda: pm.preview(project, task, handoff, source))
 
 
 @app.command("handoff-plan")

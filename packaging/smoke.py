@@ -7,6 +7,7 @@ import runpy
 import shutil
 import subprocess
 import tempfile
+import time
 import tomllib
 from pathlib import Path
 from zipfile import ZipFile
@@ -112,6 +113,30 @@ with tempfile.TemporaryDirectory(prefix="AgentPilot 한글 ") as directory:
     assert board["read_only"] and board["quota"] == "unknown"
     assert board["projects"][0]["pending"] == 1
     assert "승인 대기" in run("dashboard")
+    pm = json.loads(run("dashboard", "--pm", "--project", item["id"], "--json"))["projects"][0]
+    assert len(pm["owner_queue"]) == 1 and pm["owner_queue"][0]["id"] == task["id"]
+    assert pm["tasks"][0]["next_step"] == "검토" and pm["tasks"][0]["scope"] == "로컬 테스트"
+    assert "가용성 미확인" in run("dashboard", "--roles")
+    offline = json.loads(run("pool", "pm-plan", *key, handoff["id"]))
+    assert offline["decision"] == "blocked" and not offline["transfer_authorized"]
+    now = int(time.time())
+    packet = {
+        "rate_limits": {
+            k: {"used_percentage": 100, "resets_at": now + 600}
+            for k in ("five_hour", "seven_day")
+        },
+        "ignored": "private",
+    }
+    usage = json.loads(
+        subprocess.check_output(
+            [str(exe), "pool", "claude-usage", str(now)],
+            input=json.dumps(packet).encode(),
+            cwd=root,
+            env=env,
+            timeout=60,
+        )
+    )
+    assert usage["status"] == "unconfirmed" and "private" not in str(usage)
     assert db.read_bytes() == before
     assert not list(target.iterdir())
     print("Standalone CLI smoke passed", "(verified ZIP)" if options.from_zip else "(EXE)")

@@ -23,6 +23,45 @@ STATUS = {
     "missing": "누락",
 }
 ROLES = {"pm": "PM", "coder": "개발", "reviewer": "검토"}
+GROUPS = {"todo": "TODO", "progress": "진행 중", "done": "완료"}
+
+
+def _pm_view(text, p, selection, narrow):
+    text.append(f"\n{p['name']} · 최근 기록 {p['last_activity']} UTC", style="cyan")
+    tasks = p["tasks"]
+    if selection is not None:
+        tasks = tasks[selection[1] : selection[1] + 1]
+    if "decisions" in p:
+        for group, label in GROUPS.items():
+            rows = [t for t in tasks if t["group"] == group]
+            if not rows:
+                continue
+            text.append("\n" + label, style="bold green")
+            for t in rows:
+                _pm_task(text, t, narrow)
+        text.append("\n프로젝트 결정 · 최근 5건", style="bold cyan")
+        for d in p["decisions"]:
+            text.append(f"\n  {d['created_at']} UTC  {d['summary']}\n  이유  {d['rationale']}")
+        if not p["decisions"]:
+            text.append("  기록 없음")
+    else:
+        for t in tasks:
+            _pm_task(text, t, narrow)
+
+
+def _pm_task(text, t, narrow):
+    text.append(f"\n  {t['title']} · r{t['revision']}", style="bold")
+    text.append_text(_detail(t, narrow))
+    if "scope" in t:
+        source = "기록" if t["next_source"] == "checkpoint" else "제안"
+        text.append(f"\n    범위  {t['scope']}\n    다음 행동 ({source})  {t['next_step']}")
+        for k, label in (
+            ("decision", "인계 메모"),
+            ("limitations", "한계"),
+            ("prohibited", "금지"),
+        ):
+            if value := t.get("pm_notes", {}).get(k):
+                text.append(f"\n    {label}  {value}")
 
 
 def _detail(task, narrow):
@@ -47,7 +86,7 @@ def _detail(task, narrow):
         )
     line.append("\n    " if narrow else "  ·  ", style="dim")
     line.append(" / ".join(REASONS[r] for r in task["reasons"]), style="default")
-    if task["reservations"]:
+    if task.get("reservations"):
         tags = [f"{ROLES.get(a['role'], '?')} {a['provider']}" for a in task["reservations"]]
         line.append("\n    배정  " + " · ".join(tags), style="cyan")
     return line
@@ -80,11 +119,26 @@ def render(data, width, selection=None):
         )
         if not p["tasks"]:
             text.append("\n  등록된 작업 없음", style="dim")
-        for j, t in enumerate(p["tasks"]):
+        if data.get("view") == "pm":
+            _pm_view(text, p, selection, narrow)
+        for j, t in enumerate(p["tasks"] if data.get("view") != "pm" else []):
             if selection is not None and j != selection[1]:
                 continue
             text.append("\n")
-            text.append_text(_detail(t, narrow))
+            if data.get("view") == "roles":
+                text.append(f"  {t['id'][:8]} · 가용성 미확인")
+                for role, label in ROLES.items():
+                    assigned = next((a for a in t["reservations"] if a["role"] == role), None)
+                    value = (
+                        f"{assigned['agent']} ({assigned['provider']})"
+                        if assigned
+                        else "미배정"
+                    )
+                    if assigned and not assigned["revision_matches"]:
+                        value += " (이전 버전)"
+                    text.append(f"\n    {label}  {value}")
+            else:
+                text.append_text(_detail(t, narrow))
         if selection is not None:
             text.append(
                 f"\n\n프로젝트 {index + 1}/{len(projects)}   "
@@ -109,18 +163,30 @@ def _retain_selection(old, new, i, j):
     return 0, 0
 
 
-def interactive(console, project):
-    data = snapshot(project)
+def interactive(console, project, view="default"):
+    data = snapshot(project, view, detail=True)
+    offset = 0
     i = j = 0
     with console.screen(hide_cursor=True) as screen:
         while True:
-            screen.update(render(data, console.width, (i, j)))
+            page = render(data, console.width, (i, j))
+            if view != "default":
+                lines = page.wrap(console, console.width)
+                height = max(1, console.height - 1)
+                offset = min(offset, max(0, len(lines) - height))
+                page = Text("\n").join(lines[offset : offset + height])
+                page.append("\nu/d 스크롤 · q 종료", style="cyan")
+            screen.update(page)
             key = typer.getchar()
             if key in ("q", "Q", "\x1b", ""):
                 return
             projects = data["projects"]
+            if key in ("u", "d"):
+                offset = max(0, offset + (1 if key == "d" else -1) * max(1, console.height - 2))
+                continue
+            offset = 0
             if key == "r":
-                data = snapshot(project)
+                data = snapshot(project, view, detail=True)
                 i, j = _retain_selection(projects, data["projects"], i, j)
             elif projects and key in ("n", "p"):
                 i = (i + (1 if key == "n" else -1)) % len(projects)
@@ -130,6 +196,15 @@ def interactive(console, project):
 
 
 def dashboard(
+    pm: Annotated[
+        bool,
+        typer.Option(
+            "--pm", help="Show local planning text. Add --project for scope and decisions."
+        ),
+    ] = False,
+    roles: Annotated[
+        bool, typer.Option("--roles", help="Show reservations separately.")
+    ] = False,
     project: Annotated[
         str | None, typer.Option("--project", help="One exact project UUID.")
     ] = None,
@@ -140,12 +215,15 @@ def dashboard(
 ):
     """Read local progress, approvals and reservations. No live connections."""
     try:
+        if pm and roles:
+            raise ValueError
+        view = "pm" if pm else "roles" if roles else "default"
         if tui and (as_json or not sys.stdin.isatty() or not sys.stdout.isatty()):
             raise ValueError
         if tui:
-            interactive(Console(), project)
+            interactive(Console(), project, view)
             return
-        data = snapshot(project)
+        data = snapshot(project, view)
         if as_json:
             typer.echo(json.dumps(data))
         elif not sys.stdout.isatty():
